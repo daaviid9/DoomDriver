@@ -13675,7 +13675,7 @@ MonoBehaviour:
   randomizeOnStart: 0
   alternateWeatherPerShift: 1
   transitionDuration: 2
-  enableDebugCycleKey: 1
+  enableDebugCycleKey: 0
 --- !u!4 &1795841960
 Transform:
   m_ObjectHideFlags: 0
@@ -13734,7 +13734,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1874951361
 RectTransform:
   m_ObjectHideFlags: 0
