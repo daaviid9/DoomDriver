@@ -1,5 +1,5 @@
-using UnityEngine;
 using System.Collections.Generic;
+using UnityEngine;
 using UnityEngine.Serialization;
 
 public class ObstacleSpawner : MonoBehaviour
@@ -8,8 +8,8 @@ public class ObstacleSpawner : MonoBehaviour
 
     [Header("Obstacles - Categories")]
     public GameObject[] carPrefabs;
-    public GameObject[] edgeObstacles;    // e.g., trash cans, poles
-    public GameObject[] barricadePrefabs; // e.g., fences, barriers
+    public GameObject[] edgeObstacles;
+    public GameObject[] barricadePrefabs;
 
     [Header("Spawn Chances (Sum ideally 100%)")]
     [Range(0, 100)] public float carChance = 60f;
@@ -19,17 +19,18 @@ public class ObstacleSpawner : MonoBehaviour
     [Header("Spawn Settings")]
     [Tooltip("Distance in meters between generated obstacles (frequency). Smaller number means denser traffic.")]
     [FormerlySerializedAs("spawnDistance")]
-    public float spawnInterval = 14.5f; // Interval between spawns
+    public float spawnInterval = 14.5f;
 
     [Tooltip("Distance in meters ahead where obstacles appear. Increase if they seem to pop up suddenly.")]
     [FormerlySerializedAs("spawnZ")]
-    public float spawnDistanceForward = 160f; // Forward spawn distance
+    public float spawnDistanceForward = 160f;
 
     public float laneDistance = 3f;
-    
+
     [Tooltip("Height (Y) at which obstacles appear. Change to negative if they float above the ground.")]
     public float spawnYOffset = 0f;
 
+    private readonly List<GameObject> activeObstacles = new List<GameObject>(32);
     private float distanceTraveled;
 
     private void Awake()
@@ -41,32 +42,34 @@ public class ObstacleSpawner : MonoBehaviour
         else
         {
             Destroy(gameObject);
+            return;
         }
     }
 
-    void Update()
+    private void OnDestroy()
     {
-        // Only spawn obstacles during active delivery
+        if (Instance == this) Instance = null;
+    }
+
+    private void Update()
+    {
         if (GameManager.Instance != null && GameManager.Instance.CurrentState != GameState.DeliveryActive) return;
 
-        // Accumulate distance based on current world speed
         float currentSpeed = WorldSpeedController.Instance != null ? WorldSpeedController.Instance.CurrentSpeed : 0f;
         distanceTraveled += currentSpeed * Time.deltaTime;
-        
-        // If we have traveled the required distance, spawn an obstacle
+
         if (distanceTraveled >= spawnInterval)
         {
             if (!IsNearIntersection(spawnDistanceForward))
             {
                 SpawnSophisticatedObstacle();
             }
-            distanceTraveled = 0; // Reset distance to the next obstacle
+            distanceTraveled = 0f;
         }
     }
 
     /// <summary>
     /// Checks whether the target world Z position falls within or near any active intersection chunk.
-    /// Prevents spawning traffic or barricades that block turn maneuvers.
     /// </summary>
     public static bool IsNearIntersection(float targetZ, float safetyMargin = 35f)
     {
@@ -94,66 +97,73 @@ public class ObstacleSpawner : MonoBehaviour
     }
 
     /// <summary>
-    /// Clears any spawned obstacles in the specified world Z corridor. Useful for keeping intersections clean.
+    /// Clears tracked spawned obstacles in the specified world Z corridor.
     /// </summary>
     public static void ClearObstaclesInZRange(float minZ, float maxZ)
     {
-        GameObject[] obstacles = GameObject.FindGameObjectsWithTag("Obstacle");
-        for (int i = 0; i < obstacles.Length; i++)
+        if (Instance == null) return;
+
+        var obstacles = Instance.activeObstacles;
+        for (int i = obstacles.Count - 1; i >= 0; i--)
         {
-            if (obstacles[i] != null)
+            GameObject obs = obstacles[i];
+            if (obs == null)
             {
-                float z = obstacles[i].transform.position.z;
-                if (z >= minZ && z <= maxZ)
-                {
-                    Destroy(obstacles[i]);
-                }
+                obstacles.RemoveAt(i);
+                continue;
+            }
+
+            float z = obs.transform.position.z;
+            if (z >= minZ && z <= maxZ)
+            {
+                obstacles.RemoveAt(i);
+                Destroy(obs);
             }
         }
     }
 
     /// <summary>
-    /// Removes all active obstacles in the scene and resets the spawn distance counter.
+    /// Removes all active tracked obstacles in the scene and resets the spawn distance counter.
     /// </summary>
     public static void ClearAllObstacles()
     {
-        GameObject[] obstacles = GameObject.FindGameObjectsWithTag("Obstacle");
-        foreach (var obs in obstacles)
+        if (Instance == null) return;
+
+        var obstacles = Instance.activeObstacles;
+        for (int i = obstacles.Count - 1; i >= 0; i--)
         {
-            if (obs != null)
+            if (obstacles[i] != null)
             {
-                Destroy(obs);
+                Destroy(obstacles[i]);
             }
         }
 
-        if (Instance != null)
-        {
-            Instance.distanceTraveled = 0f;
-        }
+        obstacles.Clear();
+        Instance.distanceTraveled = 0f;
     }
 
-    void SpawnSophisticatedObstacle()
+    private void SpawnSophisticatedObstacle()
     {
+        PruneNullObstacles();
+
         float roll = Random.Range(0f, 100f);
 
         if (roll < carChance)
         {
-            if (carPrefabs.Length == 0) return;
-            int lane = Random.Range(0, 3); 
-            SpawnSingle(carPrefabs, lane, ObstacleType.Car);
+            if (carPrefabs == null || carPrefabs.Length == 0) return;
+            SpawnSingle(carPrefabs, Random.Range(0, 3), ObstacleType.Car);
         }
         else if (roll < carChance + edgeChance)
         {
-            if (edgeObstacles.Length == 0) return;
+            if (edgeObstacles == null || edgeObstacles.Length == 0) return;
             int lane = Random.value > 0.5f ? 0 : 2;
             SpawnSingle(edgeObstacles, lane, ObstacleType.Edge);
         }
         else
         {
-            if (barricadePrefabs.Length == 0) return;
-            
-            bool twoBarricades = Random.value < 0.4f;
+            if (barricadePrefabs == null || barricadePrefabs.Length == 0) return;
 
+            bool twoBarricades = Random.value < 0.4f;
             if (twoBarricades)
             {
                 int safeLane = Random.Range(0, 3);
@@ -167,63 +177,81 @@ public class ObstacleSpawner : MonoBehaviour
             }
             else
             {
-                int lane = Random.Range(0, 3);
-                SpawnSingle(barricadePrefabs, lane, ObstacleType.Barricade);
+                SpawnSingle(barricadePrefabs, Random.Range(0, 3), ObstacleType.Barricade);
             }
         }
     }
 
-    void SpawnSingle(GameObject[] array, int lane, ObstacleType type)
+    private void SpawnSingle(GameObject[] array, int lane, ObstacleType type)
     {
-        int prefabIndex = Random.Range(0, array.Length);
-        GameObject prefabToSpawn = array[prefabIndex];
-
+        GameObject prefabToSpawn = array[Random.Range(0, array.Length)];
         if (prefabToSpawn == null)
         {
             Debug.LogWarning("[ObstacleSpawner] Warning! Missing model in obstacle array (found 'None'). Skipping spawn.");
             return;
         }
 
-        // Calculate position
         Vector3 spawnPos = new Vector3((lane - 1) * laneDistance, spawnYOffset, spawnDistanceForward);
-        
         GameObject obstacle = Instantiate(prefabToSpawn, spawnPos, Quaternion.identity);
-        
-        if (obstacle.GetComponent<WorldMover>() == null)
+
+        if (!obstacle.TryGetComponent<WorldMover>(out _))
         {
             obstacle.AddComponent<WorldMover>();
         }
-        
-        // Dynamically assign type and damage
-        ObstacleData data = obstacle.GetComponent<ObstacleData>();
-        if (data == null) data = obstacle.AddComponent<ObstacleData>();
-        
+
+        if (!obstacle.TryGetComponent<ObstacleData>(out var data))
+        {
+            data = obstacle.AddComponent<ObstacleData>();
+        }
+
         data.obstacleType = type;
-        
-        // --- AUDIO SETUP FOR NPC ---
-        if (data.engineLoop != null)
-        {
-            AudioSource source = obstacle.AddComponent<AudioSource>();
-            source.clip = data.engineLoop;
-            source.loop = true;
-            source.playOnAwake = true;
-            source.spatialBlend = 1f; // Full 3D
-            source.rolloffMode = AudioRolloffMode.Logarithmic;
-            source.minDistance = 2f;
-            source.maxDistance = 20f;
-            source.volume = data.engineVolume; // Use volume set in ObstacleData
-            source.Play();
-        }
+        data.damageAmount = GetDefaultDamage(type);
 
-        // Set default damage as a fallback
-        switch (type)
-        {
-            case ObstacleType.Car: data.damageAmount = 100; break;
-            case ObstacleType.Barricade: data.damageAmount = 50; break;
-            case ObstacleType.Edge: data.damageAmount = 30; break;
-        }
+        ConfigureObstacleAudio(obstacle, data);
 
-        // Set tag so collisions with player work
         obstacle.tag = "Obstacle";
+        activeObstacles.Add(obstacle);
+    }
+
+    private static int GetDefaultDamage(ObstacleType type)
+    {
+        return type switch
+        {
+            ObstacleType.Car => 100,
+            ObstacleType.Barricade => 50,
+            ObstacleType.Edge => 30,
+            _ => 30
+        };
+    }
+
+    private static void ConfigureObstacleAudio(GameObject obstacle, ObstacleData data)
+    {
+        if (data.engineLoop == null) return;
+
+        if (!obstacle.TryGetComponent<AudioSource>(out var source))
+        {
+            source = obstacle.AddComponent<AudioSource>();
+        }
+
+        source.clip = data.engineLoop;
+        source.loop = true;
+        source.playOnAwake = true;
+        source.spatialBlend = 1f;
+        source.rolloffMode = AudioRolloffMode.Logarithmic;
+        source.minDistance = 2f;
+        source.maxDistance = 20f;
+        source.volume = data.engineVolume;
+        source.Play();
+    }
+
+    private void PruneNullObstacles()
+    {
+        for (int i = activeObstacles.Count - 1; i >= 0; i--)
+        {
+            if (activeObstacles[i] == null)
+            {
+                activeObstacles.RemoveAt(i);
+            }
+        }
     }
 }
