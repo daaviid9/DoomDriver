@@ -14480,6 +14480,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.Core.TutorialManager
   enableTutorial: 1
   alwaysShowInEditor: 1
+  stepsConfig: {fileID: 11400000, guid: 57d6702cef758db4ea2ce2bed96904fd, type: 2}
   drivingControlsDelay: 1
   fomoTriggerThreshold: 60
   phoneSystem: {fileID: 330585548}

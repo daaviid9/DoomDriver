@@ -1,35 +1,15 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using DoomDriver.Phone;
 
 namespace DoomDriver.Core
 {
-    public enum TutorialStep
-    {
-        None,
-        StartShiftBriefing,
-        CourierAppOrders,
-        DrivingControls,
-        DrivingFomo,
-        OngoingShiftProgress,
-        BonusOvertime,
-        EndShiftSummary
-    }
-
-    [Serializable]
-    public struct TutorialPrompt
-    {
-        public TutorialStep Step;
-        public string Title;
-        public string Message;
-        public bool IsDrivingStep;
-    }
-
     /// <summary>
     /// Coordinates the first-time player onboarding tutorial inside the main scene.
-    /// Adheres to SRP: tracks step completion and reacts to game/shift/phone events,
-    /// while delegating all rendering to TutorialUI (View).
+    /// Adheres to SRP: tracks step completion via HashSet and reacts to game/shift/phone events,
+    /// while delegating prompt data to TutorialStepsConfig (with built-in defaults) and rendering to TutorialUI.
     /// </summary>
     public class TutorialManager : MonoBehaviour
     {
@@ -43,6 +23,9 @@ namespace DoomDriver.Core
 
         [Tooltip("If checked, ignores saved PlayerPrefs in Unity Editor so the tutorial plays every time.")]
         [SerializeField] private bool alwaysShowInEditor = false;
+
+        [Header("Tutorial Content (Required ScriptableObject)")]
+        [SerializeField] private TutorialStepsConfig stepsConfig;
 
         [Header("Trigger Settings")]
         [Tooltip("Delay after starting delivery before pausing to show driving controls (lets phone hand lower).")]
@@ -62,14 +45,7 @@ namespace DoomDriver.Core
         public TutorialPrompt CurrentPrompt { get; private set; }
 
         private bool isCompleted;
-        private bool shownBriefing;
-        private bool shownCourierApp;
-        private bool shownDrivingControls;
-        private bool shownDrivingFomo;
-        private bool shownOngoing;
-        private bool shownBonus;
-        private bool shownEndShift;
-
+        private readonly HashSet<TutorialStep> shownSteps = new HashSet<TutorialStep>();
         private Coroutine delayedStepRoutine;
 
         private void Awake()
@@ -109,15 +85,19 @@ namespace DoomDriver.Core
             StopDelayedStep();
         }
 
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
         private void Update()
         {
             if (!IsTutorialActive) return;
 
-            // Check FOMO threshold during active driving once driving controls have been explained
             if (GameManager.Instance != null &&
                 GameManager.Instance.CurrentState == GameState.DeliveryActive &&
-                shownDrivingControls &&
-                !shownDrivingFomo &&
+                HasShown(TutorialStep.DrivingControls) &&
+                !HasShown(TutorialStep.DrivingFomo) &&
                 CurrentStep == TutorialStep.None &&
                 phoneSystem != null &&
                 phoneSystem.FomoValue <= fomoTriggerThreshold)
@@ -133,13 +113,7 @@ namespace DoomDriver.Core
             PlayerPrefs.Save();
 
             isCompleted = false;
-            shownBriefing = false;
-            shownCourierApp = false;
-            shownDrivingControls = false;
-            shownDrivingFomo = false;
-            shownOngoing = false;
-            shownBonus = false;
-            shownEndShift = false;
+            shownSteps.Clear();
             CurrentStep = TutorialStep.None;
 
             Debug.Log("<color=#38BDF8>[TutorialManager]</color> Tutorial progress reset.");
@@ -156,6 +130,8 @@ namespace DoomDriver.Core
 
             HideCurrentPrompt();
         }
+
+        private bool HasShown(TutorialStep step) => shownSteps.Contains(step);
 
         private void LoadCompletionState()
         {
@@ -239,7 +215,7 @@ namespace DoomDriver.Core
             switch (state)
             {
                 case GameState.DayBriefing:
-                    if (!shownBriefing)
+                    if (!HasShown(TutorialStep.StartShiftBriefing))
                     {
                         ShowStep(TutorialStep.StartShiftBriefing);
                     }
@@ -251,7 +227,7 @@ namespace DoomDriver.Core
 
                 case GameState.DeliveryActive:
                     HideCurrentPrompt();
-                    if (!shownDrivingControls)
+                    if (!HasShown(TutorialStep.DrivingControls))
                     {
                         delayedStepRoutine = StartCoroutine(ShowDrivingControlsDelayed(drivingControlsDelay));
                     }
@@ -263,7 +239,7 @@ namespace DoomDriver.Core
                     break;
 
                 case GameState.DaySummary:
-                    if (!shownEndShift)
+                    if (!HasShown(TutorialStep.EndShiftSummary))
                     {
                         ShowStep(TutorialStep.EndShiftSummary);
                     }
@@ -277,7 +253,7 @@ namespace DoomDriver.Core
 
             if (screen == PhoneScreen.CourierApp)
             {
-                if (!shownCourierApp)
+                if (!HasShown(TutorialStep.CourierAppOrders))
                 {
                     ShowStep(TutorialStep.CourierAppOrders);
                 }
@@ -318,7 +294,7 @@ namespace DoomDriver.Core
                 HideCurrentPrompt();
             }
 
-            if (shownEndShift)
+            if (HasShown(TutorialStep.EndShiftSummary))
             {
                 MarkTutorialCompleted();
             }
@@ -331,7 +307,7 @@ namespace DoomDriver.Core
 
             if (phone != null && phone.CurrentScreen == PhoneScreen.CourierApp)
             {
-                if (!shownCourierApp)
+                if (!HasShown(TutorialStep.CourierAppOrders))
                 {
                     ShowStep(TutorialStep.CourierAppOrders);
                 }
@@ -340,11 +316,11 @@ namespace DoomDriver.Core
 
             if (shift != null && shift.IsShiftActive)
             {
-                if (shift.IsQuotaMet && !shownBonus)
+                if (shift.IsQuotaMet && !HasShown(TutorialStep.BonusOvertime))
                 {
                     ShowStep(TutorialStep.BonusOvertime);
                 }
-                else if (shift.DeliveriesCompletedToday > 0 && !shift.IsQuotaMet && !shownOngoing)
+                else if (shift.DeliveriesCompletedToday > 0 && !shift.IsQuotaMet && !HasShown(TutorialStep.OngoingShiftProgress))
                 {
                     ShowStep(TutorialStep.OngoingShiftProgress);
                 }
@@ -359,7 +335,7 @@ namespace DoomDriver.Core
             if (IsTutorialActive &&
                 GameManager.Instance != null &&
                 GameManager.Instance.CurrentState == GameState.DeliveryActive &&
-                !shownDrivingControls)
+                !HasShown(TutorialStep.DrivingControls))
             {
                 ShowStep(TutorialStep.DrivingControls);
             }
@@ -376,20 +352,15 @@ namespace DoomDriver.Core
 
         private void ShowStep(TutorialStep step)
         {
-            CurrentStep = step;
-            TutorialPrompt prompt = BuildPrompt(step);
-            CurrentPrompt = prompt;
-
-            switch (step)
+            if (stepsConfig == null || !stepsConfig.TryGetPrompt(step, out TutorialPrompt prompt))
             {
-                case TutorialStep.StartShiftBriefing: shownBriefing = true; break;
-                case TutorialStep.CourierAppOrders: shownCourierApp = true; break;
-                case TutorialStep.DrivingControls: shownDrivingControls = true; break;
-                case TutorialStep.DrivingFomo: shownDrivingFomo = true; break;
-                case TutorialStep.OngoingShiftProgress: shownOngoing = true; break;
-                case TutorialStep.BonusOvertime: shownBonus = true; break;
-                case TutorialStep.EndShiftSummary: shownEndShift = true; break;
+                Debug.LogWarning($"<color=#38BDF8>[TutorialManager]</color> Missing TutorialStepsConfig or step entry for '{step}'.");
+                return;
             }
+
+            CurrentStep = step;
+            CurrentPrompt = prompt;
+            shownSteps.Add(step);
 
             if (prompt.IsDrivingStep && PauseController.Instance != null)
             {
@@ -404,78 +375,6 @@ namespace DoomDriver.Core
             if (CurrentStep == TutorialStep.None) return;
             CurrentStep = TutorialStep.None;
             OnPromptHidden?.Invoke();
-        }
-
-        private static TutorialPrompt BuildPrompt(TutorialStep step)
-        {
-            switch (step)
-            {
-                case TutorialStep.StartShiftBriefing:
-                    return new TutorialPrompt
-                    {
-                        Step = step,
-                        Title = "MORNING DISPATCH",
-                        Message = "Here is your shift overview: today's delivery quota, daily bills due tonight, and your overtime bonus.\n\nClick <b>START SHIFT</b> on your phone to clock in!",
-                        IsDrivingStep = false
-                    };
-
-                case TutorialStep.CourierAppOrders:
-                    return new TutorialPrompt
-                    {
-                        Step = step,
-                        Title = "CHOOSE AN ORDER",
-                        Message = "Orders come in <b>3 difficulties</b> (Easy, Medium, Hard). You can choose any of them. Longer routes pay more, but carry higher risk.\n\nEach order has a distance and a <b>time limit</b> - being late drains your payout, and if it runs out, the customer cancels the order!",
-                        IsDrivingStep = false
-                    };
-
-                case TutorialStep.DrivingControls:
-                    return new TutorialPrompt
-                    {
-                        Step = step,
-                        Title = "DRIVING & GPS",
-                        Message = "Use <b>A / D</b> (or Left / Right arrows) to steer and <b>W / S</b> to control your speed.\n\nWatch the <b>dashboard GPS</b> for upcoming turns and avoid traffic!",
-                        IsDrivingStep = true
-                    };
-
-                case TutorialStep.DrivingFomo:
-                    return new TutorialPrompt
-                    {
-                        Step = step,
-                        Title = "FIGHTING BOREDOM",
-                        Message = "Your focus is fading and eyes are starting to feel heavy!\n\nHold <b>SPACE</b> to raise your phone and scroll DoomTok reels to refill your dopamine. Just don't crash while watching!",
-                        IsDrivingStep = true
-                    };
-
-                case TutorialStep.OngoingShiftProgress:
-                    return new TutorialPrompt
-                    {
-                        Step = step,
-                        Title = "SHIFT PROGRESS",
-                        Message = "Nice delivery! Here on the shift card you can track your completed orders and today's earnings.\n\nOpen <b>Quick-Bite</b> when you're ready for the next run.",
-                        IsDrivingStep = false
-                    };
-
-                case TutorialStep.BonusOvertime:
-                    return new TutorialPrompt
-                    {
-                        Step = step,
-                        Title = "QUOTA MET — OVERTIME!",
-                        Message = "You hit today's quota! You can now <b>CLOCK OUT</b> to end the day, or take extra orders for a <b>+25% Speed Tip bonus</b>.",
-                        IsDrivingStep = false
-                    };
-
-                case TutorialStep.EndShiftSummary:
-                    return new TutorialPrompt
-                    {
-                        Step = step,
-                        Title = "END OF SHIFT",
-                        Message = "Here is your daily summary: shift earnings minus daily bills.\n<b>Doom Garage</b> is open now. You can buy car upgrades before tomorrow. \n\n<b>Advance to Next Day</b> when you're ready!",
-                        IsDrivingStep = false
-                    };
-
-                default:
-                    return default;
-            }
         }
     }
 }
