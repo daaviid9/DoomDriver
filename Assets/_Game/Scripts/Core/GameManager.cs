@@ -344,6 +344,11 @@ public class GameManager : MonoBehaviour
         {
             gameObject.AddComponent<DoomDriver.Core.DailyShiftBriefing>();
         }
+
+        if (DoomDriver.Economy.BillsManager.Instance == null && GetComponent<DoomDriver.Economy.BillsManager>() == null)
+        {
+            gameObject.AddComponent<DoomDriver.Economy.BillsManager>();
+        }
     }
 
 #if UNITY_EDITOR

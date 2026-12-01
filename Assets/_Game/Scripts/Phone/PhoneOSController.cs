@@ -51,6 +51,9 @@ namespace DoomDriver.Phone
         [Tooltip("The root World Space Canvas for the phone OS")]
         [SerializeField] private Canvas osCanvas;
 
+        [Tooltip("Persistent bottom back button (←) shown when inside an app")]
+        [SerializeField] private UnityEngine.UI.Button bottomBackButton;
+
         [Header("Audio & Effects (Optional)")]
         [Tooltip("Audio source for phone click / tap sounds")]
         [SerializeField] private AudioSource phoneAudioSource;
@@ -71,6 +74,21 @@ namespace DoomDriver.Phone
         private int lastSelectedHomeIndex = 0;
         private Coroutine hideOSCoroutine;
 
+        // Cached canvas state for fullscreen toggle (e.g., BillsApp)
+        private bool hasCachedCanvasState = false;
+        private RenderMode originalRenderMode;
+        private Camera originalWorldCamera;
+        private float originalPlaneDistance;
+        private int originalSortingOrder;
+        private Vector3 originalLocalPos;
+        private Quaternion originalLocalRot;
+        private Vector3 originalLocalScale;
+        private Vector2 originalSizeDelta;
+        private Vector2 originalAnchorMin;
+        private Vector2 originalAnchorMax;
+        private Vector2 originalPivot;
+        private bool isFullscreen = false;
+
         private void Awake()
         {
             if (Instance == null)
@@ -84,6 +102,13 @@ namespace DoomDriver.Phone
             }
 
             AutoResolveDependencies();
+            CacheOriginalCanvasState();
+
+            if (bottomBackButton != null)
+            {
+                bottomBackButton.onClick.RemoveListener(ReturnToHomeScreen);
+                bottomBackButton.onClick.AddListener(ReturnToHomeScreen);
+            }
         }
 
         private void OnDestroy()
@@ -126,6 +151,13 @@ namespace DoomDriver.Phone
         private void OnValidate()
         {
             AutoResolveDependencies();
+            CacheOriginalCanvasState();
+
+            if (bottomBackButton != null)
+            {
+                bottomBackButton.onClick.RemoveListener(ReturnToHomeScreen);
+                bottomBackButton.onClick.AddListener(ReturnToHomeScreen);
+            }
         }
 #endif
 
@@ -170,7 +202,7 @@ namespace DoomDriver.Phone
 
             if (billsAppPanel == null)
             {
-                var t = transform.Find("BillsAppPanel") ?? transform.Find("BillsApp");
+                var t = transform.Find("BillsAppPanel") ?? transform.Find("BillsApp") ?? transform.Find("BillsScreenPanel");
                 if (t != null) billsAppPanel = t.gameObject;
             }
 
@@ -270,6 +302,14 @@ namespace DoomDriver.Phone
             if (shopAppPanel != null) shopAppPanel.SetActive(targetScreen == PhoneScreen.ShopApp);
             if (billsAppPanel != null) billsAppPanel.SetActive(targetScreen == PhoneScreen.BillsApp);
 
+            if (bottomBackButton != null)
+            {
+                bottomBackButton.gameObject.SetActive(targetScreen != PhoneScreen.Home);
+            }
+
+            // Fullscreen phone view when paying bills so it is large and easy to read
+            SetFullscreenMode(targetScreen == PhoneScreen.BillsApp);
+
             // Configure navigation context based on the active screen
             switch (targetScreen)
             {
@@ -361,6 +401,12 @@ namespace DoomDriver.Phone
         {
             if (navigator == null || billsAppPanel == null) return;
 
+            var billsUI = billsAppPanel.GetComponent<BillsAppUI>() ?? billsAppPanel.GetComponentInChildren<BillsAppUI>(true);
+            if (billsUI != null)
+            {
+                billsUI.RefreshBillsUI();
+            }
+
             var billItems = billsAppPanel.GetComponentsInChildren<IPhoneNavigable>(false);
             if (billItems != null && billItems.Length > 0)
             {
@@ -446,6 +492,67 @@ namespace DoomDriver.Phone
             if (osCanvas != null)
             {
                 osCanvas.enabled = visible;
+            }
+        }
+
+        private void CacheOriginalCanvasState()
+        {
+            if (bottomBackButton == null)
+            {
+                var t = transform.Find("BottomNavBar/BackButton") ?? transform.Find("BottomBackButton");
+                if (t != null) bottomBackButton = t.GetComponent<UnityEngine.UI.Button>();
+            }
+
+            if (osCanvas != null && !hasCachedCanvasState)
+            {
+                originalRenderMode = osCanvas.renderMode;
+                originalWorldCamera = osCanvas.worldCamera;
+                originalPlaneDistance = osCanvas.planeDistance;
+                originalSortingOrder = osCanvas.sortingOrder;
+                var rt = osCanvas.GetComponent<RectTransform>();
+                if (rt != null)
+                {
+                    originalLocalPos = rt.localPosition;
+                    originalLocalRot = rt.localRotation;
+                    originalLocalScale = rt.localScale;
+                    originalSizeDelta = rt.sizeDelta;
+                    originalAnchorMin = rt.anchorMin;
+                    originalAnchorMax = rt.anchorMax;
+                    originalPivot = rt.pivot;
+                }
+                hasCachedCanvasState = true;
+            }
+        }
+
+        public void SetFullscreenMode(bool fullscreen)
+        {
+            if (osCanvas == null || isFullscreen == fullscreen) return;
+
+            CacheOriginalCanvasState();
+            isFullscreen = fullscreen;
+
+            if (fullscreen)
+            {
+                osCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                osCanvas.sortingOrder = 100;
+            }
+            else if (hasCachedCanvasState)
+            {
+                osCanvas.renderMode = originalRenderMode;
+                osCanvas.worldCamera = originalWorldCamera;
+                osCanvas.planeDistance = originalPlaneDistance;
+                osCanvas.sortingOrder = originalSortingOrder;
+                var rt = osCanvas.GetComponent<RectTransform>();
+                if (rt != null)
+                {
+                    rt.anchorMin = originalAnchorMin;
+                    rt.anchorMax = originalAnchorMax;
+                    rt.pivot = originalPivot;
+                    rt.sizeDelta = originalSizeDelta;
+                    rt.localPosition = originalLocalPos;
+                    rt.localRotation = originalLocalRot;
+                    rt.localScale = originalLocalScale;
+                }
             }
         }
 

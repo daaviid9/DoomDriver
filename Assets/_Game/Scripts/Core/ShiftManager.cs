@@ -198,10 +198,17 @@ public class ShiftManager : MonoBehaviour
             return;
         }
 
-        Debug.Log($"<color=#F87171>[ShiftManager]</color> 🏁 SHIFT ENDED for Day {currentDay}. Finished {deliveriesCompletedToday} orders today with €{shiftEarnings:F2} earned. Deducting €{dailyBills:F2} daily bills.");
+        Debug.Log($"<color=#F87171>[ShiftManager]</color> 🏁 SHIFT ENDED for Day {currentDay}. Finished {deliveriesCompletedToday} orders today with €{shiftEarnings:F2} earned.");
         isShiftActive = false;
 
-        if (WalletManager.Instance != null && dailyBills > 0f)
+        // Sync with BillsManager: if BillsManager exists, total unpaid debt represents daily debt
+        if (DoomDriver.Economy.BillsManager.Instance != null)
+        {
+            float pendingDebt = DoomDriver.Economy.BillsManager.Instance.TotalUnpaidDebt;
+            dailyBills = pendingDebt;
+            Debug.Log($"<color=#F87171>[ShiftManager]</color> Unpaid living expenses/debt at end of shift: €{pendingDebt:F2}.");
+        }
+        else if (WalletManager.Instance != null && dailyBills > 0f)
         {
             WalletManager.Instance.DeductFunds(dailyBills);
         }
@@ -299,6 +306,10 @@ public class ShiftManager : MonoBehaviour
         PlayerPrefs.DeleteKey(KEY_IS_SHIFT_ACTIVE);
         PlayerPrefs.Save();
 
+        if (DoomDriver.Economy.BillsManager.Instance != null)
+        {
+            DoomDriver.Economy.BillsManager.Instance.ResetBills();
+        }
         currentDay = 1;
         dailyQuota = CalculateDailyQuota(1);
         deliveriesCompletedToday = 0;
