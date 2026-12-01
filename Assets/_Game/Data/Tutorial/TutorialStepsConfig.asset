@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bc059f890f91a574dad3f6d34a037eef, type: 3}
+  m_Name: TutorialStepsConfig
+  m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.Core.TutorialStepsConfig
+  steps:
+  - Step: 1
+    Title: MORNING DISPATCH
+    Message: "Here is your shift overview: today's delivery quota, daily bills due tonight, and your overtime bonus.\n\nClick <b>START SHIFT</b> on your phone to clock in!"
+    IsDrivingStep: 0
+  - Step: 2
+    Title: CHOOSE AN ORDER
+    Message: "Orders come in <b>3 difficulties</b> (Easy, Medium, Hard). You can choose any of them. Longer routes pay more, but carry higher risk.\n\nEach order has a distance and a <b>time limit</b> - being late drains your payout, and if it runs out, the customer cancels the order!"
+    IsDrivingStep: 0
+  - Step: 3
+    Title: DRIVING & GPS
+    Message: "Use <b>A / D</b> (or Left / Right arrows) to steer and <b>W / S</b> to control your speed.\n\nWatch the <b>dashboard GPS</b> for upcoming turns and avoid traffic!"
+    IsDrivingStep: 1
+  - Step: 4
+    Title: FIGHTING BOREDOM
+    Message: "Your focus is fading and eyes are starting to feel heavy!\n\nHold <b>SPACE</b> to raise your phone and scroll DoomTok reels to refill your dopamine. Just don't crash while watching!"
+    IsDrivingStep: 1
+  - Step: 5
+    Title: SHIFT PROGRESS
+    Message: "Nice delivery! Here on the shift card you can track your completed orders and today's earnings.\n\nOpen <b>Quick-Bite</b> when you're ready for the next run."
+    IsDrivingStep: 0
+  - Step: 6
+    Title: "QUOTA MET \u2014 OVERTIME!"
+    Message: "You hit today's quota! You can now <b>CLOCK OUT</b> to end the day, or take extra orders for a <b>+25% Speed Tip bonus</b>."
+    IsDrivingStep: 0
+  - Step: 7
+    Title: END OF SHIFT
+    Message: "Here is your daily summary: shift earnings minus daily bills.\n<b>Doom Garage</b> is open now. You can buy car upgrades before tomorrow. \n\n<b>Advance to Next Day</b> when you're ready!"
+    IsDrivingStep: 0
