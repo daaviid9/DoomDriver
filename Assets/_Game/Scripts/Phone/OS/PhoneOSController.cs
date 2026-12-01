@@ -304,7 +304,6 @@ namespace DoomDriver.Phone
             SetFullscreenMode(targetScreen == PhoneScreen.BillsApp);
 
             // Configure navigation context based on the active screen
-            switch (targetScreen)
             foreach (var kvp in screenPanels)
             {
                 if (kvp.Value != null)
@@ -368,12 +367,19 @@ namespace DoomDriver.Phone
 
         private void SetupCourierNavigation()
         {
-            if (navigator == null || courierAppUI == null) return;
-
-            if (OrderManager.Instance != null && (OrderManager.Instance.CurrentOffers == null || OrderManager.Instance.CurrentOffers.Count == 0))
+            var orderMgr = OrderManager.Instance ?? FindFirstObjectByType<OrderManager>();
+            if (orderMgr == null)
             {
-                OrderManager.Instance.GenerateOffers();
+                var go = new GameObject("OrderManager");
+                orderMgr = go.AddComponent<OrderManager>();
             }
+
+            if (orderMgr.CurrentOffers == null || orderMgr.CurrentOffers.Count == 0)
+            {
+                orderMgr.GenerateOffers();
+            }
+
+            if (navigator == null || courierAppUI == null) return;
 
             if (courierAppUI.CardViews != null && courierAppUI.CardViews.Count > 0)
             {

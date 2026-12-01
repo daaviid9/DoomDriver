@@ -352,6 +352,16 @@ public class GameManager : MonoBehaviour
     }
 
 #if UNITY_EDITOR
+    public void QuitGame()
+    {
+        Debug.Log("<color=yellow>[GameManager]</color> Quitting game...");
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
+    }
+
     private void HandleDebugInput()
     {
         if (UnityEngine.InputSystem.Keyboard.current == null) return;
