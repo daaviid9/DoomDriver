@@ -186,7 +186,7 @@ namespace DoomDriver.Phone
             }
         }
 
-        private void PopulateOffers(IReadOnlyList<DeliveryOrder> offers)
+        public void PopulateOffers(IReadOnlyList<DeliveryOrder> offers)
         {
             Debug.Log($"<color=magenta>[CourierAppUI]</color> PopulateOffers received {offers?.Count ?? 0} offers.");
 

@@ -381,6 +381,12 @@ namespace DoomDriver.Phone
 
             if (navigator == null || courierAppUI == null) return;
 
+            if ((courierAppUI.CardViews == null || courierAppUI.CardViews.Count == 0) &&
+                orderMgr.CurrentOffers != null && orderMgr.CurrentOffers.Count > 0)
+            {
+                courierAppUI.PopulateOffers(orderMgr.CurrentOffers);
+            }
+
             if (courierAppUI.CardViews != null && courierAppUI.CardViews.Count > 0)
             {
                 navigator.SetNavigableItems(courierAppUI.CardViews, 0);
