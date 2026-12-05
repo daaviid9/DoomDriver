@@ -11,10 +11,21 @@ public class VehicleAudio : MonoBehaviour
     [SerializeField] private AudioSource engineSource;
     [SerializeField] private AudioSource hissingSource;
     [SerializeField] private AudioSource screechSource;
+    [Tooltip("Dedicated non-looping AudioSource for one-shot crash/curb SFX so engine pitch doesn't distort impacts.")]
+    [SerializeField] private AudioSource sfxSource;
 
     [Header("Crash Audio Clips")]
     [SerializeField] private AudioClip crashLightClip;
+    [SerializeField, Range(0f, 1f)] private float crashLightVolume = 0.8f;
     [SerializeField] private AudioClip crashHeavyClip;
+    [SerializeField, Range(0f, 1f)] private float crashHeavyVolume = 1.0f;
+    [Tooltip("Minimum damage required to trigger crashHeavyClip instead of crashLightClip.")]
+    [SerializeField, Min(1)] private int heavyCrashDamageThreshold = 50;
+
+    [Header("Crash Impact Scaling")]
+    [SerializeField] private bool scaleCrashVolumeBySpeed = true;
+    [SerializeField, Range(0.3f, 1f)] private float minSpeedCrashVolumeScale = 0.7f;
+    [SerializeField] private Vector2 crashPitchJitter = new Vector2(0.95f, 1.05f);
 
     [Header("Engine Pitch Settings")]
     [SerializeField] private float minPitch = 0.8f;
@@ -27,6 +38,9 @@ public class VehicleAudio : MonoBehaviour
     {
         if (movement == null) movement = GetComponent<VehicleMovement>();
         if (health == null) health = GetComponent<VehicleHealth>();
+
+        if (sfxSource == null)
+            Debug.LogWarning("[VehicleAudio] 'sfxSource' is not assigned; falling back to 'engineSource' for crash SFX.", this);
     }
 
     private void Start()
@@ -76,12 +90,20 @@ public class VehicleAudio : MonoBehaviour
         UpdateEngineAudio();
     }
 
+    private float GetSpeedRatio()
+    {
+        if (WorldSpeedController.Instance == null)
+            return 0f;
+
+        float topSpeed = Mathf.Max(1f, WorldSpeedController.Instance.TopSpeed);
+        return Mathf.Clamp01(WorldSpeedController.Instance.CurrentSpeed / topSpeed);
+    }
+
     private void UpdateEngineAudio()
     {
         if (engineSource == null) return;
 
-        float speed = WorldSpeedController.Instance != null ? WorldSpeedController.Instance.CurrentSpeed : 0f;
-        float speedRatio = Mathf.Clamp01(speed / 25f);
+        float speedRatio = GetSpeedRatio();
         engineSource.pitch = Mathf.Lerp(minPitch, maxPitch, speedRatio);
         engineSource.volume = Mathf.Lerp(0.6f, 1.0f, speedRatio);
     }
@@ -103,31 +125,40 @@ public class VehicleAudio : MonoBehaviour
 
     private void HandleCurbContact()
     {
-        /*
-        if (screechSource != null && !screechSource.isPlaying)
-        {
-            screechSource.Play();
-        }
-        */
-        if (engineSource != null & crashLightClip != null) 
-        {
-        
-            engineSource.PlayOneShot(crashLightClip);
-        }
+        PlayCrashSfx(crashLightClip, crashLightVolume);
     }
 
     private void HandleDamageTaken(int dmg)
     {
-        if (engineSource == null) return;
+        if (dmg >= heavyCrashDamageThreshold && crashHeavyClip != null)
+        {
+            PlayCrashSfx(crashHeavyClip, crashHeavyVolume);
+        }
+        else
+        {
+            PlayCrashSfx(crashLightClip, crashLightVolume);
+        }
+    }
 
-        if (dmg >= 50 && crashHeavyClip != null)
+    private void PlayCrashSfx(AudioClip clip, float baseVolume)
+    {
+        if (clip == null) return;
+
+        AudioSource targetSource = sfxSource != null ? sfxSource : engineSource;
+        if (targetSource == null) return;
+
+        if (sfxSource != null)
         {
-            engineSource.PlayOneShot(crashHeavyClip);
+            float minJitter = Mathf.Min(crashPitchJitter.x, crashPitchJitter.y);
+            float maxJitter = Mathf.Max(crashPitchJitter.x, crashPitchJitter.y);
+            sfxSource.pitch = Random.Range(minJitter, maxJitter);
         }
-        else if (crashLightClip != null)
-        {
-            engineSource.PlayOneShot(crashLightClip);
-        }
+
+        float speedScale = scaleCrashVolumeBySpeed
+            ? Mathf.Lerp(minSpeedCrashVolumeScale, 1f, GetSpeedRatio())
+            : 1f;
+
+        targetSource.PlayOneShot(clip, Mathf.Clamp01(baseVolume) * speedScale);
     }
 
     public void SetHissing(bool hissing)
