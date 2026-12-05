@@ -7784,6 +7784,7 @@ GameObject:
   - component: {fileID: 526660901}
   - component: {fileID: 526660900}
   - component: {fileID: 526660904}
+  - component: {fileID: 526660905}
   - component: {fileID: 526660903}
   m_Layer: 0
   m_Name: ReelsProgressCanvas
@@ -7998,11 +7999,31 @@ MonoBehaviour:
   punchTarget: {fileID: 1363874387}
   punchScaleMultiplier: 1.15
   pulseDuration: 0.35
-  streakBadgeText: {fileID: 2112954208}
-  hideBadgeAtBaseMultiplier: 1
   onReelCompletedEffect:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &526660905
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 526660898}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c37ad54b589b464785e01003ab809e3c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.Phone.StreakPopupUI
+  reelsManager: {fileID: 2114611482}
+  popupText: {fileID: 2112954208}
+  textFormat: x{0:0.##}
+  popInDuration: 0.14
+  holdDuration: 0.45
+  fadeOutDuration: 0.25
+  startScale: 0.9
+  peakScale: 2
+  endScale: 0.85
+  floatDistance: 32
 --- !u!1 &542524426
 GameObject:
   m_ObjectHideFlags: 0
@@ -15857,7 +15878,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &2112954207
 RectTransform:
   m_ObjectHideFlags: 0
@@ -15874,7 +15895,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 128.7, y: 0}
+  m_AnchoredPosition: {x: 391, y: 1004}
   m_SizeDelta: {x: 200, y: 50}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &2112954208
@@ -15906,8 +15927,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4282269503
-  m_fontColor: {r: 0.24705882, g: 0.24705882, b: 0.24313726, a: 1}
+    rgba: 33558527
+  m_fontColor: {r: 1, g: 0.05899169, b: 0, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -15924,14 +15945,14 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 36
-  m_fontSizeBase: 36
+  m_fontSize: 72
+  m_fontSizeBase: 72
   m_fontWeight: 400
   m_enableAutoSizing: 0
   m_fontSizeMin: 18
   m_fontSizeMax: 72
   m_fontStyle: 1
-  m_HorizontalAlignment: 4
+  m_HorizontalAlignment: 1
   m_VerticalAlignment: 256
   m_textAlignment: 65535
   m_characterSpacing: 0
@@ -15941,7 +15962,7 @@ MonoBehaviour:
   m_lineSpacingMax: 0
   m_paragraphSpacing: 0
   m_charWidthMaxAdj: 0
-  m_TextWrappingMode: 1
+  m_TextWrappingMode: 0
   m_wordWrappingRatios: 0.4
   m_overflowMode: 0
   m_linkedTextComponent: {fileID: 0}
@@ -16478,7 +16499,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3605866240304932005, guid: 5a96d676a8a8c624abcc70a5e125bca8, type: 3}
       propertyPath: m_IsActive
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 4213687802428233846, guid: 5a96d676a8a8c624abcc70a5e125bca8, type: 3}
       propertyPath: m_fontColor32.rgba

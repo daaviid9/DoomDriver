@@ -1,5 +1,4 @@
 using System.Collections;
-using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
@@ -7,8 +6,8 @@ using UnityEngine.UI;
 namespace DoomDriver.Phone
 {
     /// <summary>
-    /// Handles audio-visual juice on reel completion and Doomscroll Streak updates.
-    /// Decoupled from ReelsManager math via C# events (SoC).
+    /// Handles audio-visual juice on reel completion (chime pitch + progress bar color/scale pulse).
+    /// Decoupled from ReelsManager math and streak text UI (SoC).
     /// </summary>
     public class ReelCompletionFeedback : MonoBehaviour
     {
@@ -30,10 +29,6 @@ namespace DoomDriver.Phone
         [SerializeField] private Transform punchTarget;
         [SerializeField] private float punchScaleMultiplier = 1.15f;
         [SerializeField] private float pulseDuration = 0.35f;
-
-        [Header("Optional Streak Badge Text")]
-        [SerializeField] private TMP_Text streakBadgeText;
-        [SerializeField] private bool hideBadgeAtBaseMultiplier = true;
 
         [Header("Designer Hooks")]
         [SerializeField] private UnityEvent onReelCompletedEffect;
@@ -71,9 +66,6 @@ namespace DoomDriver.Phone
         private void OnEnable()
         {
             Subscribe();
-            RefreshStreakBadge(
-                reelsManager != null ? reelsManager.CurrentStreakCount : 0,
-                reelsManager != null ? reelsManager.StreakXpMultiplier : 1.0f);
         }
 
         private void OnDisable()
@@ -88,7 +80,6 @@ namespace DoomDriver.Phone
                 return;
 
             reelsManager.OnReelCompleted += HandleReelCompleted;
-            reelsManager.OnStreakChanged += HandleStreakChanged;
             subscribed = true;
         }
 
@@ -98,7 +89,6 @@ namespace DoomDriver.Phone
                 return;
 
             reelsManager.OnReelCompleted -= HandleReelCompleted;
-            reelsManager.OnStreakChanged -= HandleStreakChanged;
             subscribed = false;
         }
 
@@ -108,11 +98,6 @@ namespace DoomDriver.Phone
             PlayCompletionChime(streakCount);
             TriggerVisualPulse(streakCount > 0);
             onReelCompletedEffect?.Invoke();
-        }
-
-        private void HandleStreakChanged(int streakCount, float multiplier)
-        {
-            RefreshStreakBadge(streakCount, multiplier);
         }
 
         private void PlayCompletionChime(int streakCount)
@@ -180,24 +165,6 @@ namespace DoomDriver.Phone
 
             if (punchTarget != null && hasCachedScale)
                 punchTarget.localScale = basePunchScale;
-        }
-
-        private void RefreshStreakBadge(int streakCount, float multiplier)
-        {
-            if (streakBadgeText == null)
-                return;
-
-            if (hideBadgeAtBaseMultiplier && streakCount <= 0)
-            {
-                if (streakBadgeText.gameObject.activeSelf)
-                    streakBadgeText.gameObject.SetActive(false);
-                return;
-            }
-
-            if (!streakBadgeText.gameObject.activeSelf)
-                streakBadgeText.gameObject.SetActive(true);
-
-            streakBadgeText.text = $"x{multiplier:0.##}";
         }
     }
 }
