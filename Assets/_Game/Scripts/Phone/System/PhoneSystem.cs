@@ -9,7 +9,7 @@ namespace DoomDriver.Phone
     /// </summary>
     public class PhoneSystem : MonoBehaviour
     {
-        public enum PhoneMode { OrderSelection, DeliveryActive }
+        public enum PhoneMode { OrderSelection, DeliveryActive, DeliveryEnded }
 
         [Header("UI & Hand References")]
         [SerializeField] private ReelsManager reelsManager;
@@ -24,6 +24,7 @@ namespace DoomDriver.Phone
 
         private InputSystem_Actions controls;
         private bool isScrolling = false;
+        private bool isGamePaused = false;
         private PhoneMode currentMode = PhoneMode.OrderSelection;
 
         private void Awake()
@@ -69,6 +70,8 @@ namespace DoomDriver.Phone
         private void Start()
         {
             SubscribeToEvents();
+            isGamePaused = PauseController.Instance != null && PauseController.Instance.IsPaused;
+            reelsManager?.SetPaused(isGamePaused);
 
             if (GameManager.Instance != null &&
                (GameManager.Instance.CurrentState == GameState.DayBriefing ||
@@ -96,6 +99,18 @@ namespace DoomDriver.Phone
 
                 GameManager.Instance.OnDeliveryStarted -= OnDeliveryStarted;
                 GameManager.Instance.OnDeliveryStarted += OnDeliveryStarted;
+
+                GameManager.Instance.OnDeliveryCompleted -= OnDeliveryEnded;
+                GameManager.Instance.OnDeliveryCompleted += OnDeliveryEnded;
+
+                GameManager.Instance.OnDeliveryFailed -= OnDeliveryEnded;
+                GameManager.Instance.OnDeliveryFailed += OnDeliveryEnded;
+            }
+
+            if (PauseController.Instance != null)
+            {
+                PauseController.Instance.OnPauseToggled -= HandlePauseToggled;
+                PauseController.Instance.OnPauseToggled += HandlePauseToggled;
             }
         }
 
@@ -107,22 +122,71 @@ namespace DoomDriver.Phone
                 GameManager.Instance.OnOrderSelectionStarted -= OnOrderSelectionStarted;
                 GameManager.Instance.OnDaySummaryStarted -= OnOrderSelectionStarted;
                 GameManager.Instance.OnDeliveryStarted -= OnDeliveryStarted;
+                GameManager.Instance.OnDeliveryCompleted -= OnDeliveryEnded;
+                GameManager.Instance.OnDeliveryFailed -= OnDeliveryEnded;
+            }
+
+            if (PauseController.Instance != null)
+            {
+                PauseController.Instance.OnPauseToggled -= HandlePauseToggled;
             }
         }
 
 
         private void OnOrderSelectionStarted() => SwitchMode(PhoneMode.OrderSelection);
         private void OnDeliveryStarted() => SwitchMode(PhoneMode.DeliveryActive);
+        private void OnDeliveryEnded() => SwitchMode(PhoneMode.DeliveryEnded);
+
+        private void HandlePauseToggled(bool paused)
+        {
+            isGamePaused = paused;
+            reelsManager?.SetPaused(paused);
+
+            if (!paused && currentMode == PhoneMode.DeliveryActive)
+            {
+                bool jumpHeld = controls != null && controls.Player.Jump.IsPressed();
+                if (isScrolling != jumpHeld)
+                {
+                    isScrolling = jumpHeld;
+                    ApplyCurrentModeState();
+                }
+            }
+        }
+
+        private bool IsGamePaused()
+        {
+            return isGamePaused || (PauseController.Instance != null && PauseController.Instance.IsPaused);
+        }
 
         private void SwitchMode(PhoneMode mode)
         {
+            bool leavingDelivery = currentMode == PhoneMode.DeliveryActive && mode != PhoneMode.DeliveryActive;
             currentMode = mode;
+
+            if (mode != PhoneMode.DeliveryActive)
+            {
+                isScrolling = false;
+            }
+
+            if (leavingDelivery || mode != PhoneMode.DeliveryActive)
+            {
+                reelsManager?.ResetSession();
+            }
+
+            reelsManager?.SetPaused(IsGamePaused());
+
             Debug.Log($"<color=cyan>[PhoneSystem]</color> Switched PhoneMode to: {mode}");
             ApplyCurrentModeState();
         }
 
         private void SetScrolling(bool scrolling)
         {
+            if (IsGamePaused())
+                return;
+
+            if (scrolling && currentMode != PhoneMode.DeliveryActive)
+                return;
+
             if (isScrolling == scrolling) return;
             isScrolling = scrolling;
             ApplyCurrentModeState();
