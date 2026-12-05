@@ -66,38 +66,55 @@ To give the roguelike loop both run-to-run variety and long-term progression, **
   3. After selecting a card, gameplay resumes with a brief **0.5–0.8 s smooth time-scale ramp** (`0.2 → 1.0`) so the player does not immediately slam into nearby traffic or a `ForkCrashBarrier`.
 * **Reset:** All Level-Up Powerups are cleared on `RunGameOver`.
 
-#### Proposed Fun & High-Impact Run Powerups:
-* **Migrated from the original Garage Shop (too strong as permanent unlocks):**
-  * **Bumper Armor:** Absorbs the first collision of each delivery with zero HP damage and zero speed penalty.
-  * **Magnetic Phone Mount:** Significantly reduces camera/hand shake (`0.3×`) while raised and lowers the hand position for clearer road visibility.
-* **Phone & Doomscroll Synergies:**
-  * **Picture-in-Picture:** Shrinks and slightly fades/repositions the phone while holding `Space` → much clearer center-road view.
-  * **Peripheral GPS:** Keeps the next turn arrow and distance from `DashboardNavigationSource` subtly visible on the screen edge even while holding the phone.
-  * **Monetized Brainrot:** Every completed reel immediately adds `+0.50 €` (or `+1.00 €`) to shift earnings.
-  * **Fast-Forward Algorithm:** Reels finish `35%` faster.
-  * **Post-Scroll Adrenaline:** Lowering the phone grants `6 s` of boosted top speed and extra time-tip efficiency.
-* **Driving, Navigation & Economy:**
-  * **Waze Insider:** Triggers GPS turn warnings `50 m` earlier (`120 m` instead of `70 m`) and widens the safe steering window in `TurnTrigger`.
-  * **No-Penalty Reroute:** Taking a wrong turn (*Recalculating* in `RouteController`) incurs `0 €` fine instead of `-5 €` and adds a shorter detour.
-  * **Rain-X Windshield:** Reduces rain visibility occlusion from `WeatherManager` and grants a `+20%` bad-weather delivery tip.
-  * **Thermal Hot-Bag:** Grants `+35% Time Tip` for fast deliveries, but every collision deducts an extra `-2 €` for spilled food.
+#### Data-Driven Rarity, Drop Chances & Upgradeable Perks
+To keep balancing effortless and allow adding new tiers or tuning individual perks without editing code:
+* **Extensible Rarity Assets (`PerkRarityDefinition`):** Rarities are defined as data assets (starting with **Common**, **Rare**, **Epic**, and easily extensible with new tiers like *Legendary* or *Mythic*). Each rarity defines:
+  * **Drop Chance / Weight** (e.g., Common `60%`, Rare `30%`, Epic `10%`),
+  * **Display Name & UI Color / Frame** for instant visual distinction on draft cards.
+* **Per-Perk Max Level & Value Scaling (`RoguelikePerkDefinition`):** Every perk asset independently configures:
+  * Assigned **Rarity**,
+  * **Max Level** (`maxLevel`, e.g., `1`, `2`, `3`, or higher per perk),
+  * **Per-Level Increments / Value Curve** (`baseValue + stepPerLevel` or an explicit `levelValues[]` array) so designers can tune exact numbers for each rank in the Inspector.
+* **Upgrade Drafting Rule:** If a perk has `currentLevel < maxLevel`, it can appear again in the 1-of-3 draft labeled as an upgrade (`Lv 1 → Lv 2`). Once a perk reaches `maxLevel`, it is excluded from the draft pool for the remainder of the run. If a rolled rarity has fewer eligible perks remaining, the roller cleanly falls back to another eligible tier.
+
+#### Balanced MVP Perk Roster (5 Common / 5 Rare / 5 Epic):
+
+**Common (5× — situational utility & modest stackable stats)**
+* **Peripheral GPS** *(Default Max Lv 1)*: Keeps a compact turn arrow and distance from `DashboardNavigationSource` visible on the screen edge while holding the phone.
+* **Rain-X Windshield** *(Default Max Lv 1)*: Clears rain visibility occlusion from `WeatherManager` and grants a `+15%` bad-weather delivery tip.
+* **No-Penalty Reroute** *(Default Max Lv 1)*: Taking a wrong turn (*Recalculating* in `RouteController`) incurs `0 €` fine instead of `-5 €`.
+* **Heavy Foot** *(Default Max Lv 3)*: `+8%` top speed and acceleration per level (`+8% / +16% / +24%`).
+* **Reinforced Frame** *(Default Max Lv 3)*: Immediately heals `+20 HP` and increases Max HP by `+15` per level.
+
+**Rare (5× — core build synergies, cash generation & protection)**
+* **Fast-Forward Algorithm** *(Default Max Lv 3)*: Reels finish `20%` faster per level (`-20% / -35% / -50%` configurable per rank).
+* **Monetized Brainrot** *(Default Max Lv 3)*: Every completed reel immediately adds `+0.50 €` per level (`+0.50 € / +1.00 € / +1.50 €`) to shift earnings.
+* **Post-Reel Adrenaline** *(Default Max Lv 2)*: Triggers strictly upon **finishing a full reel** (`OnReelCompleted`, preventing tap-spam exploits) — grants `4 s` (`6 s` at Lv 2) of `+20%` speed boost and slows the delivery countdown timer.
+* **Bumper Armor** *(Default Max Lv 2, migrated from Garage Shop)*: Absorbs `1` collision per delivery (`2` at Lv 2) with zero HP damage and zero speed penalty.
+* **Thermal Hot-Bag** *(Default Max Lv 2)*: Grants `+30%` (`+50%` at Lv 2) `Time Tip` for fast deliveries, but every collision deducts an extra `-2 €` fine for spilled food.
+
+**Epic (5× — major rule-breakers & build centerpieces)**
+* **Picture-in-Picture (PiP)** *(Default Max Lv 1)*: Shrinks and moves the phone into a translucent corner window while scrolling — near-full center-road visibility (replaces the old Phone Mount).
+* **Algorithm Overdrive** *(Default Max Lv 1)*: Doomscroll Streak scales faster (`1.0× → 1.5× → 2.0× → 3.0× XP`) and adds a `1.5 s` grace window when lowering the phone so brief obstacle dodges do not reset the streak.
+* **Cone Crusher** *(Default Max Lv 1)*: Non-traffic road obstacles (cones, trash, light barricades) shatter harmlessly on impact with zero damage and zero slowdown *(traffic vehicles still deal damage)*.
+* **Tax Write-Off** *(Default Max Lv 2)*: Reduces tonight's mandatory `DailyBills` by `25%` (`40%` at Lv 2).
+* **VIP Express** *(Default Max Lv 1)*: Completing a delivery with `> 35%` time remaining doubles the `Time Tip` and grants an instant XP burst equal to 1 full reel.
 
 ---
 
 ### 4.2 Doom Garage (`ShopApp` — Permanent Meta-Upgrades)
-Permanent upgrades persist across runs even after losing, so they **must not be broken**. They should provide modest, steady stat improvements and cosmetics.
+Permanent upgrades persist across runs even after losing, so they **must not be broken**. To keep the progression rules crystal clear, **consumables are removed** — `Doom Garage` contains **exclusively permanent stat upgrades and cosmetics** (all run-temporary powers live in Level-Up Perks).
 
-* **Remove from Permanent Upgrades:**
-  * `BumperArmor` (1 free collision shield per delivery forever) → move to Level-Up Powerups (or make it a 1-shift consumable in the shop).
-  * `PhoneMount` (-70% shake forever) → move to Level-Up Powerups (or keep only a mild `-15%` tier in the shop).
-* **Keep / Add to Garage Shop:**
+* **Removed from Doom Garage:**
+  * `BumperArmor` → migrated to Rare Level-Up Perks.
+  * `PhoneMount` → retired completely (superseded by the `Picture-in-Picture` Epic perk).
+  * `EnergyShot` (and single-shift consumables) → removed to keep the two-tier split clean (`Garage = Permanent Meta`, `Reels XP = Run Perks`).
+* **Permanent Garage Shop Lineup:**
   * **Modest Stat Meta-Upgrades (e.g., Tier 1–3, small increments):**
     * *Engine Tune:* `+5%` top speed per tier.
     * *Sport Suspension:* `+8%` steering responsiveness / reduced body roll.
     * *Reinforced Chassis:* `+10` Max HP per tier.
-    * *Focus Training:* `-8%` FOMO drain rate per tier.
-  * **Single-Shift Consumables (consumed on use):**
-    * `EnergyShot` (already implemented in `UpgradeManager`: `-25%` FOMO drain for 1 shift).
+    * *Focus Training:* `-8%` FOMO drain rate per tier *(if FOMO stays enabled)*.
   * **Cosmetics:** `CoconutFreshener`, `RacingStripes`, and other cockpit decorations.
 
 ---
@@ -114,7 +131,7 @@ Permanent upgrades persist across runs even after losing, so they **must not be 
 
 #### Future Alternative — Dual Currency (Clean Isolation):
 If playtesting shows that spending run cash on permanent upgrades makes run balance too volatile:
-* **Currency 1 — Run Cash (`€`):** Used strictly within a single run (daily bills, towing penalties, repairs, and 1-shift consumables). Resets to `initialBalance` on Game Over.
+* **Currency 1 — Run Cash (`€`):** Used strictly within a single run (daily bills, towing penalties, repairs). Resets to `initialBalance` on Game Over.
 * **Currency 2 — Meta Currency (e.g., *Courier Stars / Tip Jar*):** Earned per survived day, completed quota, or at run end, and spent exclusively on permanent `Doom Garage` unlocks so meta-shopping never risks tomorrow's rent.
 
 ---
@@ -127,7 +144,6 @@ To prevent players from farming infinite money and XP in Day 1 Overtime:
 * **Daily Flow Rule:**
   * Meeting `DailyQuota` unlocks Overtime (`+25%` tip bonus), allowing the player to either clock out manually (*Clock Out*) or take additional orders.
   * Completing **`DailyQuota + 2`** orders **automatically ends the shift** (`EndShift()`) and transitions to end-of-day settlement.
-* **Note on Failed Deliveries (`DeliveryFailed`):** To ensure players cannot intentionally farm crashes on Day 1 for instant XP, every crash both charges a debt penalty (`-15 €`) and can either consume 1 daily shift slot (`DailyQuota + 2` total attempts per day) or automatically trigger `EndShift()` after a max number of failures (e.g., 2–3 failures in one day), where deep negative debt results in immediate end-of-day Bankruptcy.
 
 ### 5.2 Intra-Day Debt (`Wallet` Can Go Negative)
 * Failure penalties from [`DeliveryPenaltyManager.cs`](../Assets/_Game/Scripts/Economy/Rewards/DeliveryPenaltyManager.cs) (crashes / timeouts) must be able to push the wallet **below `0 €` into negative debt**.
@@ -185,12 +201,12 @@ stateDiagram-v2
 To preserve Strict Separation of Concerns (SoC) and EditMode testability:
 
 1. **New Pure C# Domain Classes (no `MonoBehaviour`, covered by EditMode tests):**
-   * `RunProgressionState` / `ExperienceCalculator`: XP curve math, level-ups, active run perk inventory, and `DoomscrollStreak` multiplier.
-   * `PerkCatalog` / `RoguelikePerkDefinition` (`ScriptableObject` assets under `Assets/_Game/Data/Perks/`): data-driven catalog of Level-Up Powerups (title, description, icon, perk type, weight, max stacks).
+   * `RunProgressionState` / `ExperienceCalculator`: XP curve math, level-ups, active run perk level tracking (`Dictionary<PerkType, int>`), rarity-weighted 1-of-3 drafting, and `DoomscrollStreak` multiplier.
+   * `PerkRarityDefinition` & `RoguelikePerkDefinition` (`ScriptableObject` assets under `Assets/_Game/Data/Perks/`): extensible rarity tiers (drop chance/weight, color) and per-perk configurable `maxLevel` + per-level value increments/arrays.
 2. **Updates to Existing Systems:**
    * **`ReelsManager.cs`:** Decouple reel completion timer from automatic clip resets in `SetActive(true)` — pause state when the phone is lowered, and emit `OnReelCompleted(bool withoutInterruption)` for XP and Streak updates.
    * **`WalletManager.cs`:** Add a debt-capable deduction method for mandatory fines/towing (`DeductFundsAllowDebt(float amount)`) and `ResetRunWallet()` for `RunGameOver`.
    * **`ShiftManager.cs`:** Add `maxOvertimeDeliveries = 2` (`DailyQuota + 2` cap), auto-trigger `EndShift()` on cap, check solvency (`Wallet >= DailyBills`) in `EndShift()`, and add `ResetRun()` back to Day 1.
-   * **`UpgradeManager.cs` & `UpgradeType.cs`:** Deprecate/remove permanent `BumperArmor` and strong `PhoneMount` (migrated to `RoguelikePerkDefinition`), keeping modest stat meta-upgrades, consumables, and cosmetics.
+   * **`UpgradeManager.cs` & `UpgradeType.cs`:** Remove permanent `BumperArmor`, `PhoneMount`, and consumables (`EnergyShot`), keeping strictly modest permanent stat meta-upgrades and cosmetics.
    * **`GameState.cs` & `GameManager.cs`:** Add `RunGameOver` state, `OnRunGameOver` event, and route failed end-of-shift solvency checks from `ShiftManager.EndShift()`.
    * **`LevelUpDraftUI`:** Dedicated UI component listening to `OnLevelUpTriggered` that pauses time, presents 3 random perks with keyboard & mouse support, and runs a brief smooth `Time.timeScale` ramp on resume.
