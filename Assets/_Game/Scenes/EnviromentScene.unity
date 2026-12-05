@@ -1181,6 +1181,7 @@ MonoBehaviour:
   maxVignetteIntensity: 1
   vignettePower: 2
   transitionSpeed: 3
+  minPostExposure: -2
   enableLobbyBlur: 1
   lobbyBlurStart: 0.8
   lobbyBlurEnd: 2.2
@@ -6518,17 +6519,18 @@ RectTransform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 397123841}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: 0, y: 0, z: -0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1363874387}
+  - {fileID: 2112954207}
   m_Father: {fileID: 526660899}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: -40, y: 0}
+  m_AnchoredPosition: {x: 0, y: -447.48}
+  m_SizeDelta: {x: -40, y: -894.97}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1 &401211147 stripped
 GameObject:
@@ -7781,6 +7783,8 @@ GameObject:
   - component: {fileID: 526660902}
   - component: {fileID: 526660901}
   - component: {fileID: 526660900}
+  - component: {fileID: 526660904}
+  - component: {fileID: 526660903}
   m_Layer: 0
   m_Name: ReelsProgressCanvas
   m_TagString: Untagged
@@ -7796,7 +7800,7 @@ RectTransform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 526660898}
   m_LocalRotation: {x: -0.08005193, y: 0.0009812843, z: -0.0027055484, w: -0.99678653}
-  m_LocalPosition: {x: 0, y: 0, z: 0.0916}
+  m_LocalPosition: {x: 0, y: 0, z: 0.10666}
   m_LocalScale: {x: 0.000194, y: 0.000208, z: 0.00018}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -7805,8 +7809,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 0, y: 0}
-  m_AnchoredPosition: {x: -0.0105, y: -0.158}
-  m_SizeDelta: {x: 490.1787, y: 74.28336}
+  m_AnchoredPosition: {x: -0.01102, y: -0.06483}
+  m_SizeDelta: {x: 490.1787, y: 981.768}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &526660900
 MonoBehaviour:
@@ -7867,11 +7871,138 @@ Canvas:
   m_OverridePixelPerfect: 0
   m_SortingBucketNormalizedSize: 0
   m_VertexColorAlwaysGammaSpace: 0
-  m_AdditionalShaderChannelsFlag: 0
+  m_AdditionalShaderChannelsFlag: 25
   m_UpdateRectTransformForStandalone: 0
   m_SortingLayerID: 0
   m_SortingOrder: 0
   m_TargetDisplay: 0
+--- !u!82 &526660903
+AudioSource:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 526660898}
+  m_Enabled: 1
+  serializedVersion: 4
+  OutputAudioMixerGroup: {fileID: 0}
+  m_audioClip: {fileID: 0}
+  m_Resource: {fileID: 0}
+  m_PlayOnAwake: 0
+  m_Volume: 1
+  m_Pitch: 1
+  Loop: 0
+  Mute: 0
+  Spatialize: 0
+  SpatializePostEffects: 0
+  Priority: 128
+  DopplerLevel: 1
+  MinDistance: 1
+  MaxDistance: 500
+  Pan2D: 0
+  rolloffMode: 0
+  BypassEffects: 0
+  BypassListenerEffects: 0
+  BypassReverbZones: 0
+  rolloffCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 1
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  panLevelCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  spreadCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  reverbZoneMixCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+--- !u!114 &526660904
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 526660898}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6c1d0a09f0d44308b64f60b566ebd084, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.Phone.ReelCompletionFeedback
+  reelsManager: {fileID: 2114611482}
+  chimeAudioSource: {fileID: 526660903}
+  completionChimeClip: {fileID: 8300000, guid: e6a52a03c03c93bcfb31d4206341e3d9, type: 3}
+  chimeVolume: 0.406
+  baseChimePitch: 1
+  pitchStepPerStreak: 0.12
+  maxChimePitch: 1.6
+  pulseTargetGraphic: {fileID: 253306872}
+  normalPulseColor: {r: 0, g: 1, b: 0.1899786, a: 1}
+  streakPulseColor: {r: 1, g: 0.78, b: 0.15, a: 1}
+  punchTarget: {fileID: 1363874387}
+  punchScaleMultiplier: 1.15
+  pulseDuration: 0.35
+  streakBadgeText: {fileID: 2112954208}
+  hideBadgeAtBaseMultiplier: 1
+  onReelCompletedEffect:
+    m_PersistentCalls:
+      m_Calls: []
 --- !u!1 &542524426
 GameObject:
   m_ObjectHideFlags: 0
@@ -15709,6 +15840,143 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2093832837}
   m_CullTransparentMesh: 1
+--- !u!1 &2112954206
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2112954207}
+  - component: {fileID: 2112954209}
+  - component: {fileID: 2112954208}
+  m_Layer: 0
+  m_Name: StreakText
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &2112954207
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2112954206}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: -0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 397123842}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 128.7, y: 0}
+  m_SizeDelta: {x: 200, y: 50}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &2112954208
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2112954206}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
+  m_Material: {fileID: 0}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_RaycastTarget: 1
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_text: 1.25 x
+  m_isRightToLeft: 0
+  m_fontAsset: {fileID: 11400000, guid: 9a3e25d08a91e9c4aac41f6b1be4ff65, type: 2}
+  m_sharedMaterial: {fileID: -4925786745538980016, guid: 9a3e25d08a91e9c4aac41f6b1be4ff65, type: 2}
+  m_fontSharedMaterials: []
+  m_fontMaterial: {fileID: 0}
+  m_fontMaterials: []
+  m_fontColor32:
+    serializedVersion: 2
+    rgba: 4282269503
+  m_fontColor: {r: 0.24705882, g: 0.24705882, b: 0.24313726, a: 1}
+  m_enableVertexGradient: 0
+  m_colorMode: 3
+  m_fontColorGradient:
+    topLeft: {r: 1, g: 1, b: 1, a: 1}
+    topRight: {r: 1, g: 1, b: 1, a: 1}
+    bottomLeft: {r: 1, g: 1, b: 1, a: 1}
+    bottomRight: {r: 1, g: 1, b: 1, a: 1}
+  m_fontColorGradientPreset: {fileID: 0}
+  m_spriteAsset: {fileID: 0}
+  m_tintAllSprites: 0
+  m_StyleSheet: {fileID: 0}
+  m_TextStyleHashCode: -1183493901
+  m_overrideHtmlColors: 0
+  m_faceColor:
+    serializedVersion: 2
+    rgba: 4294967295
+  m_fontSize: 36
+  m_fontSizeBase: 36
+  m_fontWeight: 400
+  m_enableAutoSizing: 0
+  m_fontSizeMin: 18
+  m_fontSizeMax: 72
+  m_fontStyle: 1
+  m_HorizontalAlignment: 4
+  m_VerticalAlignment: 256
+  m_textAlignment: 65535
+  m_characterSpacing: 0
+  m_characterHorizontalScale: 1
+  m_wordSpacing: 0
+  m_lineSpacing: 0
+  m_lineSpacingMax: 0
+  m_paragraphSpacing: 0
+  m_charWidthMaxAdj: 0
+  m_TextWrappingMode: 1
+  m_wordWrappingRatios: 0.4
+  m_overflowMode: 0
+  m_linkedTextComponent: {fileID: 0}
+  parentLinkedComponent: {fileID: 0}
+  m_enableKerning: 0
+  m_ActiveFontFeatures: 6e72656b
+  m_enableExtraPadding: 0
+  checkPaddingRequired: 0
+  m_isRichText: 1
+  m_EmojiFallbackSupport: 1
+  m_parseCtrlCharacters: 1
+  m_isOrthographic: 1
+  m_isCullingEnabled: 0
+  m_horizontalMapping: 0
+  m_verticalMapping: 0
+  m_uvLineOffset: 0
+  m_geometrySortingOrder: 0
+  m_IsTextObjectScaleStatic: 0
+  m_VertexBufferAutoSizeReduction: 0
+  m_useMaxVisibleDescender: 1
+  m_pageToDisplay: 1
+  m_margin: {x: 0, y: 0, z: 0, w: 0}
+  m_isUsingLegacyAnimationComponent: 0
+  m_isVolumetricText: 0
+  m_hasFontAssetChanged: 0
+  m_baseMaterial: {fileID: 0}
+  m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!222 &2112954209
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2112954206}
+  m_CullTransparentMesh: 1
 --- !u!1 &2114611480
 GameObject:
   m_ObjectHideFlags: 0
@@ -15719,6 +15987,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2114611481}
   - component: {fileID: 2114611482}
+  - component: {fileID: 2114611485}
   - component: {fileID: 2114611484}
   m_Layer: 0
   m_Name: ReelsManager
@@ -15754,51 +16023,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a6717861b70d34f72b99f42e53f1623b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ReelsManager
-  playerA: {fileID: 1382445963}
-  playerB: {fileID: 305722527}
-  textureA: {fileID: 8400000, guid: c2ae4d6a757f841dd82dca2c2a17eb6c, type: 2}
-  textureB: {fileID: 8400000, guid: a121981b19b1a4a4cb36fe1be31600cb, type: 2}
-  screenMaterial: {fileID: 2100000, guid: 017a6494a230b02479a30169fe2e1cf1, type: 2}
-  reelClips:
-  - {fileID: 32900000, guid: 5394c52784b9548bc9900b69db40a325, type: 3}
-  - {fileID: 32900000, guid: e22c410836be543229da6efc02bae363, type: 3}
-  - {fileID: 32900000, guid: b1cbd2d81f9be4ba3a5e2e713ffd24ca, type: 3}
-  - {fileID: 32900000, guid: a70b494f6131c436d843ad0572147c86, type: 3}
-  - {fileID: 32900000, guid: 12ffc2dca6b0c4c0f85113a3b3dd7bb7, type: 3}
-  randomOrder: 1
+  mediaPlayer: {fileID: 2114611485}
   reelDuration: 5
-  swipeDuration: 0.4
-  swipeCurve:
-    serializedVersion: 2
-    m_Curve:
-    - serializedVersion: 3
-      time: 0
-      value: 0
-      inSlope: 0
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    - serializedVersion: 3
-      time: 1
-      value: 1
-      inSlope: 0
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    m_PreInfinity: 2
-    m_PostInfinity: 2
-    m_RotationOrder: 4
-  reelsAudioSource: {fileID: 2114611484}
-  reelAudioClips:
-  - {fileID: 8300000, guid: 3e08262274c604a439a5a0c2f718b794, type: 3}
-  - {fileID: 8300000, guid: b57e0d3aa6d838e44a3cfe513c9a8dae, type: 3}
-  - {fileID: 8300000, guid: b57e0d3aa6d838e44a3cfe513c9a8dae, type: 3}
-  - {fileID: 8300000, guid: b57e0d3aa6d838e44a3cfe513c9a8dae, type: 3}
-  - {fileID: 8300000, guid: b57e0d3aa6d838e44a3cfe513c9a8dae, type: 3}
+  interruptionGraceThreshold: 0.4
+  streakMultipliers:
+  - 1
+  - 1.25
+  - 1.5
+  - 2
 --- !u!82 &2114611484
 AudioSource:
   m_ObjectHideFlags: 0
@@ -15896,6 +16128,62 @@ AudioSource:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
+--- !u!114 &2114611485
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2114611480}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 76011eff147040c0b68d9df8dd91d13d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.Phone.ReelMediaPlayer
+  reelsManager: {fileID: 2114611482}
+  playerA: {fileID: 1382445963}
+  playerB: {fileID: 305722527}
+  textureA: {fileID: 8400000, guid: c2ae4d6a757f841dd82dca2c2a17eb6c, type: 2}
+  textureB: {fileID: 8400000, guid: a121981b19b1a4a4cb36fe1be31600cb, type: 2}
+  screenMaterial: {fileID: 2100000, guid: 017a6494a230b02479a30169fe2e1cf1, type: 2}
+  reelClips:
+  - {fileID: 32900000, guid: a70b494f6131c436d843ad0572147c86, type: 3}
+  - {fileID: 32900000, guid: 5394c52784b9548bc9900b69db40a325, type: 3}
+  - {fileID: 32900000, guid: 6e4f14c9a57cf4abe9cbfc538e29a58f, type: 3}
+  - {fileID: 32900000, guid: b1cbd2d81f9be4ba3a5e2e713ffd24ca, type: 3}
+  randomOrder: 1
+  swipeDuration: 0.4
+  swipeCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 1
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  reelsAudioSource: {fileID: 2114611484}
+  reelAudioClips:
+  - {fileID: 8300000, guid: b57e0d3aa6d838e44a3cfe513c9a8dae, type: 3}
+  - {fileID: 8300000, guid: 3e08262274c604a439a5a0c2f718b794, type: 3}
+  - {fileID: 8300000, guid: b57e0d3aa6d838e44a3cfe513c9a8dae, type: 3}
+  - {fileID: 8300000, guid: 3e08262274c604a439a5a0c2f718b794, type: 3}
+  - {fileID: 8300000, guid: b57e0d3aa6d838e44a3cfe513c9a8dae, type: 3}
 --- !u!1 &2127920820
 GameObject:
   m_ObjectHideFlags: 0

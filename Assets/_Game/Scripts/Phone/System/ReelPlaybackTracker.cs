@@ -9,8 +9,10 @@ namespace DoomDriver.Phone
     public sealed class ReelPlaybackTracker
     {
         public const float MinDuration = 0.01f;
+        public const float DefaultInterruptionGraceThreshold = 0.4f;
 
         public float Duration { get; private set; }
+        public float InterruptionGraceThreshold { get; private set; }
         public float ElapsedTime { get; private set; }
         public bool HasActiveClip { get; private set; }
         public bool WasInterrupted { get; private set; }
@@ -19,14 +21,20 @@ namespace DoomDriver.Phone
         public float NormalizedProgress =>
             Duration > 0f ? Math.Clamp(ElapsedTime / Duration, 0f, 1f) : 0f;
 
-        public ReelPlaybackTracker(float duration)
+        public ReelPlaybackTracker(float duration, float interruptionGraceThreshold = DefaultInterruptionGraceThreshold)
         {
             Duration = Math.Max(MinDuration, duration);
+            InterruptionGraceThreshold = Math.Max(0f, interruptionGraceThreshold);
         }
 
         public void SetDuration(float duration)
         {
             Duration = Math.Max(MinDuration, duration);
+        }
+
+        public void SetInterruptionGraceThreshold(float threshold)
+        {
+            InterruptionGraceThreshold = Math.Max(0f, threshold);
         }
 
         /// <summary>
@@ -48,12 +56,20 @@ namespace DoomDriver.Phone
         }
 
         /// <summary>
-        /// Pauses playback while preserving elapsed progress and marks the current reel as interrupted.
+        /// Pauses playback. If the reel is still within the initial reaction grace window,
+        /// resets elapsed time to 0 without marking it interrupted; otherwise preserves progress
+        /// and marks the current reel as interrupted.
         /// </summary>
         public void Pause()
         {
             if (!HasActiveClip || IsCompleted)
                 return;
+
+            if (ElapsedTime <= InterruptionGraceThreshold)
+            {
+                ElapsedTime = 0f;
+                return;
+            }
 
             WasInterrupted = true;
         }
@@ -84,14 +100,14 @@ namespace DoomDriver.Phone
 
         /// <summary>
         /// Prepares tracker state for the next reel after a swipe transition.
-        /// If the phone is currently lowered, marks the newly queued reel as paused/interrupted.
+        /// Starts fresh at 0s without marking it interrupted before watching begins.
         /// </summary>
-        public void BeginNextReel(bool isCurrentlyActive)
+        public void BeginNextReel()
         {
             HasActiveClip = true;
             ElapsedTime = 0f;
             IsCompleted = false;
-            WasInterrupted = !isCurrentlyActive;
+            WasInterrupted = false;
         }
 
         /// <summary>

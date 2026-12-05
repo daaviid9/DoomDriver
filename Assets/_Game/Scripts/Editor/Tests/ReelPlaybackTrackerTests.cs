@@ -76,16 +76,66 @@ public class ReelPlaybackTrackerTests
     {
         var tracker = new ReelPlaybackTracker(3f);
         tracker.BeginOrResume();
+        tracker.Tick(1f, out _);
         tracker.Pause();
         tracker.BeginOrResume();
-        tracker.Tick(3f, out bool firstWithoutInterruption);
+        tracker.Tick(2f, out bool firstWithoutInterruption);
         Assert.IsFalse(firstWithoutInterruption);
 
-        tracker.BeginNextReel(isCurrentlyActive: true);
+        tracker.BeginNextReel();
         bool secondCompleted = tracker.Tick(3f, out bool secondWithoutInterruption);
 
         Assert.IsTrue(secondCompleted);
         Assert.IsTrue(secondWithoutInterruption);
+    }
+
+    [Test]
+    public void BeginNextReel_WhenLoweredBetweenReels_DoesNotPoisonNextUninterruptedWatch()
+    {
+        var tracker = new ReelPlaybackTracker(3f);
+        tracker.BeginOrResume();
+        tracker.Tick(3f, out bool firstWithoutInterruption);
+        Assert.IsTrue(firstWithoutInterruption);
+
+        // Player lowers phone during swipe, then raises it again and watches full next reel
+        tracker.BeginNextReel();
+        tracker.Pause();
+        bool needsNewClip = tracker.BeginOrResume();
+        bool secondCompleted = tracker.Tick(3f, out bool secondWithoutInterruption);
+
+        Assert.IsFalse(needsNewClip);
+        Assert.IsTrue(secondCompleted);
+        Assert.IsTrue(secondWithoutInterruption);
+    }
+
+    [Test]
+    public void PauseWithinGraceThreshold_ResetsToZeroWithoutInterruptingNextWatch()
+    {
+        var tracker = new ReelPlaybackTracker(5f, interruptionGraceThreshold: 0.4f);
+        tracker.BeginOrResume();
+        tracker.Tick(0.25f, out _);
+
+        tracker.Pause();
+        bool needsNewClip = tracker.BeginOrResume();
+        bool completed = tracker.Tick(5f, out bool withoutInterruption);
+
+        Assert.IsFalse(needsNewClip);
+        Assert.IsFalse(tracker.WasInterrupted);
+        Assert.IsTrue(completed);
+        Assert.IsTrue(withoutInterruption);
+    }
+
+    [Test]
+    public void PausePastGraceThreshold_PreservesProgressAndMarksInterrupted()
+    {
+        var tracker = new ReelPlaybackTracker(5f, interruptionGraceThreshold: 0.4f);
+        tracker.BeginOrResume();
+        tracker.Tick(1.5f, out _);
+
+        tracker.Pause();
+
+        Assert.AreEqual(1.5f, tracker.ElapsedTime, 0.0001f);
+        Assert.IsTrue(tracker.WasInterrupted);
     }
 
     [Test]

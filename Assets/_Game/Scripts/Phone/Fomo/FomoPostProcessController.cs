@@ -18,6 +18,8 @@ namespace DoomDriver.Phone
         [SerializeField] private float maxVignetteIntensity = 1f;
         [SerializeField] private float vignettePower = 2f;
         [SerializeField] private float transitionSpeed = 3f;
+        [Tooltip("Minimum postExposure floor in SoftDimming mode (capped gently so screen never turns pitch-black).")]
+        [SerializeField, Range(-5f, 0f)] private float minPostExposure = -2.0f;
 
         [Header("Lobby Presentation")]
         [SerializeField] private bool enableLobbyBlur = true;
@@ -114,7 +116,7 @@ namespace DoomDriver.Phone
 
             if (colorAdjustments != null)
             {
-                colorAdjustments.postExposure.Override(Mathf.Lerp(0f, -10f, Mathf.Pow(intensityFactor, 3f)));
+                colorAdjustments.postExposure.Override(Mathf.Lerp(0f, minPostExposure, Mathf.Pow(intensityFactor, 3f)));
             }
         }
     }

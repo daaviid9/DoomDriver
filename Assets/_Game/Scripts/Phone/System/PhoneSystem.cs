@@ -67,6 +67,11 @@ namespace DoomDriver.Phone
             UnsubscribeFromEvents();
         }
 
+        private void OnDestroy()
+        {
+            controls?.Dispose();
+        }
+
         private void Start()
         {
             SubscribeToEvents();

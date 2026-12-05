@@ -1,32 +1,45 @@
 using UnityEngine;
-using System.Collections;
 using DoomDriver.Economy;
 
 public class CameraShake : MonoBehaviour
 {
     // Singleton - ensures other scripts can easily access the camera without searching
-    public static CameraShake Instance;
+    public static CameraShake Instance { get; private set; }
 
     private Vector3 originalPos;
     private HandController phoneHand;
+    private float impactRemaining;
+    private float impactMagnitude;
+    private bool wasShaking;
 
-    void Awake()
+    private void Awake()
     {
-        Instance = this;
+        if (Instance == null)
+        {
+            Instance = this;
+        }
+        else if (Instance != this)
+        {
+            Destroy(this);
+            return;
+        }
     }
 
-    void Start()
+    private void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
+    }
+
+    private void Start()
     {
         originalPos = transform.localPosition;
+        phoneHand = FindFirstObjectByType<HandController>();
     }
 
     public void Shake(float duration, float magnitude)
     {
-        magnitude *= GetPhoneMountStabilization();
-
-        // Each time we receive a new hit, stop any previous shake and start a new one
-        StopAllCoroutines();
-        StartCoroutine(ShakeRoutine(duration, magnitude));
+        impactMagnitude = magnitude * GetPhoneMountStabilization();
+        impactRemaining = Mathf.Max(0f, duration);
     }
 
     // Phone Mount upgrade damps the shake only while the player is looking at the phone.
@@ -37,24 +50,34 @@ public class CameraShake : MonoBehaviour
         return phoneHand != null && phoneHand.IsRaised ? UpgradeManager.Instance.PhoneShakeMultiplier : 1f;
     }
 
-    private IEnumerator ShakeRoutine(float duration, float magnitude)
+    private void Update()
     {
-        float elapsed = 0f;
+        if (Time.timeScale <= 0f)
+            return;
 
-        while (elapsed < duration)
+        float activeImpact = 0f;
+        if (impactRemaining > 0f)
         {
-            // Náhodný malinký pohyb po X a Y
-            float x = Random.Range(-1f, 1f) * magnitude;
-            float y = Random.Range(-1f, 1f) * magnitude;
-
-            transform.localPosition = new Vector3(originalPos.x + x, originalPos.y + y, originalPos.z);
-
-            elapsed += Time.deltaTime;
-
-            yield return null;
+            activeImpact = impactMagnitude;
+            impactRemaining -= Time.deltaTime;
+            if (impactRemaining <= 0f)
+            {
+                impactRemaining = 0f;
+                impactMagnitude = 0f;
+            }
         }
 
-        // When shaking ends, reset the camera to its original position
-        transform.localPosition = originalPos;
+        if (activeImpact > 0f)
+        {
+            float x = Random.Range(-1f, 1f) * activeImpact;
+            float y = Random.Range(-1f, 1f) * activeImpact;
+            transform.localPosition = new Vector3(originalPos.x + x, originalPos.y + y, originalPos.z);
+            wasShaking = true;
+        }
+        else if (wasShaking)
+        {
+            transform.localPosition = originalPos;
+            wasShaking = false;
+        }
     }
 }
