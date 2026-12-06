@@ -384,6 +384,13 @@ namespace DoomDriver.Economy
             activeBills = new List<BillItem>();
         }
 
+        [ContextMenu("Debug: Advance Day (Generate Next Day Bills)")]
+        public void DebugAdvanceDay()
+        {
+            GenerateDailyBills(lastGeneratedDay + 1);
+            CheckRentAffordability();
+        }
+
         [ContextMenu("Reset Bills Data")]
         public void ResetBills()
         {

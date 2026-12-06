@@ -219,6 +219,8 @@ namespace DoomDriver.Phone
             }
         }
 
+        private Coroutine hideWarningCoroutine;
+
         public void ShowWarningBanner(string message)
         {
             if (warningBannerObject != null)
@@ -232,11 +234,21 @@ namespace DoomDriver.Phone
             }
 
             // Play phone notification alert sound if available
-            var notif = FindObjectOfType<NotificationManager>();
+            var notif = FindFirstObjectByType<NotificationManager>();
             if (notif != null && notif.audioSource != null && notif.notificationClips != null && notif.notificationClips.Length > 0)
             {
                 notif.audioSource.PlayOneShot(notif.notificationClips[0]);
             }
+
+            if (hideWarningCoroutine != null) StopCoroutine(hideWarningCoroutine);
+            hideWarningCoroutine = StartCoroutine(HideWarningAfterDelay(2.5f));
+        }
+
+        private System.Collections.IEnumerator HideWarningAfterDelay(float delay)
+        {
+            yield return new WaitForSecondsRealtime(delay);
+            HideWarningBanner();
+            hideWarningCoroutine = null;
         }
 
         public void HideWarningBanner()
