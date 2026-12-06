@@ -256,6 +256,11 @@ public class GameManager : MonoBehaviour
             WalletManager.Instance.ResetRunWallet();
         }
 
+        if (BillsManager.Instance != null)
+        {
+            BillsManager.Instance.ResetBills();
+        }
+
         if (ShiftManager.Instance != null)
         {
             ShiftManager.Instance.ResetRun();
