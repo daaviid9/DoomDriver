@@ -13,6 +13,21 @@ namespace DoomDriver.Economy
     {
         public static BillsManager Instance { get; private set; }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void EnsureInstance()
+        {
+            if (Instance != null) return;
+            var existing = FindFirstObjectByType<BillsManager>();
+            if (existing != null)
+            {
+                Instance = existing;
+                return;
+            }
+            var go = new GameObject("BillsManager");
+            DontDestroyOnLoad(go);
+            go.AddComponent<BillsManager>();
+        }
+
         private const string PREF_BILLS_DATA = "DoomDriver_BillsData";
         private const string PREF_LAST_GENERATED_DAY = "DoomDriver_LastGeneratedDay";
 
