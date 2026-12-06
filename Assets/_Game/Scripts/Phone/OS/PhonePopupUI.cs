@@ -44,6 +44,11 @@ namespace DoomDriver.Phone
             {
                 screen = PhoneScreen.BillsApp,
                 message = "DoomBank is currently unavailable."
+            },
+            new ScreenMessageEntry
+            {
+                screen = PhoneScreen.CourierApp,
+                message = "Overtime limit reached! Clock out to finish your shift."
             }
         };
 
@@ -150,6 +155,11 @@ namespace DoomDriver.Phone
                 {
                     return screenMessages[i].message;
                 }
+            }
+
+            if (screen == PhoneScreen.CourierApp)
+            {
+                return "Overtime limit reached! Clock out to finish your shift.";
             }
 
             return fallbackMessage;

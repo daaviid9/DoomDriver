@@ -52,6 +52,17 @@ namespace DoomDriver.Core
                 if (ShiftManager.Instance != null) ShiftManager.Instance.AdvanceToNextDay();
                 else GameManager.Instance.StartNewDayBriefing();
             }
+            else if (keyboard.kKey.wasPressedThisFrame && currentState != GameState.RunGameOver)
+            {
+                Debug.Log("<color=red>[DEBUG]</color> K pressed -> Simulating end-of-day bankruptcy (RunGameOver)!");
+                if (WalletManager.Instance != null)
+                {
+                    float drainAmount = WalletManager.Instance.Balance + 10f;
+                    if (drainAmount > 0f) WalletManager.Instance.DeductFundsAllowDebt(drainAmount);
+                }
+                if (ShiftManager.Instance != null) ShiftManager.Instance.EndShift();
+                else GameManager.Instance.TriggerRunGameOver();
+            }
             else if (keyboard.uKey.wasPressedThisFrame)
             {
                 Debug.Log("<color=red>[DEBUG]</color> U pressed -> Resetting Career to Day 1 (0 orders) and clearing upgrades!");

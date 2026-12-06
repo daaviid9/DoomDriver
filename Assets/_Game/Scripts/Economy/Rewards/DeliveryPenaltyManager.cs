@@ -68,6 +68,14 @@ namespace DoomDriver.Economy
             }
         }
 
+        private void OnDestroy()
+        {
+            if (_instance == this)
+            {
+                _instance = null;
+            }
+        }
+
         /// <summary>
         /// Single entry point to settle penalties for a failure reason. GameManager.FailDelivery calls it once
         /// before raising OnDeliveryFailed, so do not also subscribe to OnDeliveryFailedWithReason:
@@ -107,8 +115,8 @@ namespace DoomDriver.Economy
 
             if (WalletManager.Instance != null && LatestResult.TotalPenalty > 0f)
             {
-                WalletManager.Instance.DeductFunds(LatestResult.TotalPenalty);
-                Debug.Log($"<color=orange>[DeliveryPenaltyManager]</color> Deducted {reason} penalty of {LatestResult.TotalPenalty:F2}€ from wallet.");
+                WalletManager.Instance.DeductFundsAllowDebt(LatestResult.TotalPenalty);
+                Debug.Log($"<color=orange>[DeliveryPenaltyManager]</color> Deducted {reason} penalty of {LatestResult.TotalPenalty:F2}€ from wallet (balance: {WalletManager.Instance.Balance:F2}€).");
             }
 
             OnPenaltySettled?.Invoke(LatestResult);

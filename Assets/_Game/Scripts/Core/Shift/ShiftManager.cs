@@ -21,6 +21,8 @@ public class ShiftManager : MonoBehaviour
     private const string KEY_DELIVERIES_TODAY = "DoomDriver_DeliveriesToday";
     private const string KEY_DAILY_QUOTA = "DoomDriver_DailyQuota";
     private const string KEY_CAREER_DELIVERIES = "DoomDriver_CareerDeliveries";
+    private const string KEY_RUN_DELIVERIES = "DoomDriver_RunDeliveries";
+    private const string KEY_BEST_DAY_REACHED = "DoomDriver_BestDayReached";
     private const string KEY_SHIFT_EARNINGS = "DoomDriver_ShiftEarnings";
     private const string KEY_IS_SHIFT_ACTIVE = "DoomDriver_IsShiftActive";
 
@@ -52,9 +54,18 @@ public class ShiftManager : MonoBehaviour
     [Tooltip("Career-wide count of all completed deliveries")]
     [SerializeField] private int careerTotalDeliveries = 0;
 
+    [Tooltip("Total deliveries completed across all days of the current run")]
+    [SerializeField] private int runTotalDeliveries = 0;
+
+    [Tooltip("Highest day index reached across all runs (career highscore)")]
+    [SerializeField] private int bestDayReached = 1;
+
     [Header("Shift Completion Behavior")]
     [Tooltip("If true, player can continue taking orders even after daily quota is met (overtime)")]
     [SerializeField] private bool allowOvertime = true;
+
+    [Tooltip("Maximum extra overtime deliveries allowed beyond DailyQuota per day")]
+    [SerializeField, Min(0)] private int maxOvertimeDeliveries = DoomDriver.Core.ShiftLifecycleRules.DefaultMaxOvertimeDeliveries;
 
     [Tooltip("If true, automatically advances to DaySummary immediately upon completing quota")]
     [SerializeField] private bool autoAdvanceOnQuotaMet = false;
@@ -78,9 +89,19 @@ public class ShiftManager : MonoBehaviour
     public float ShiftEarnings => shiftEarnings;
     public float DailyBills => dailyBills;
     public float NetShiftIncome => shiftEarnings - dailyBills;
+    public float LastBillsPaid => lastBillsPaid;
     public int OvertimeBonusPercent => overtimeBonusPercent;
     public int CareerTotalDeliveries => careerTotalDeliveries;
+    public int RunTotalDeliveries => runTotalDeliveries;
+    public int BestDayReached => bestDayReached;
     public bool AllowOvertime => allowOvertime;
+    public int MaxOvertimeDeliveries => maxOvertimeDeliveries;
+    public int MaxDailyDeliveries => DoomDriver.Core.ShiftLifecycleRules.GetMaxDailyDeliveries(dailyQuota, maxOvertimeDeliveries, allowOvertime);
+    public int RemainingOvertimeDeliveries => DoomDriver.Core.ShiftLifecycleRules.GetRemainingOvertimeDeliveries(deliveriesCompletedToday, dailyQuota, maxOvertimeDeliveries, allowOvertime);
+    public bool IsOvertimeCapReached => DoomDriver.Core.ShiftLifecycleRules.IsOvertimeCapReached(deliveriesCompletedToday, dailyQuota, maxOvertimeDeliveries, allowOvertime);
+    public bool ShouldAutoEndShift => IsOvertimeCapReached || (IsQuotaMet && autoAdvanceOnQuotaMet);
+    public float LastBalanceBeforeBills { get; private set; }
+    public float LastBankruptcyShortfall { get; private set; }
     public bool AutoAdvanceOnQuotaMet
     {
         get => autoAdvanceOnQuotaMet;
@@ -100,6 +121,7 @@ public class ShiftManager : MonoBehaviour
     public static event Action<float> OnShiftEarningsChanged;
 
     private bool quotaCompletionEventFired = false;
+    private float lastBillsPaid = 0f;
 
     // -------------------------------------------------------------------------
     // Unity Lifecycle
@@ -167,10 +189,13 @@ public class ShiftManager : MonoBehaviour
     public void RecordDeliveryCompleted(decimal earnings)
     {
         deliveriesCompletedToday++;
+        runTotalDeliveries++;
         careerTotalDeliveries++;
         shiftEarnings += (float)earnings;
 
-        string quotaStatus = IsQuotaMet ? "🏆 <color=#FBBF24>QUOTA MET - OVERTIME ACTIVE (+25% Speed Tip)</color>" : $"({dailyQuota - deliveriesCompletedToday} more needed)";
+        string quotaStatus = IsQuotaMet
+            ? $"🏆 <color=#FBBF24>QUOTA MET - OVERTIME ({RemainingOvertimeDeliveries}/{maxOvertimeDeliveries} LEFT)</color>"
+            : $"({dailyQuota - deliveriesCompletedToday} more needed)";
         Debug.Log($"<color=#34D399>[ShiftManager]</color> 📦 DELIVERY COMPLETED! Today: {deliveriesCompletedToday}/{dailyQuota} {quotaStatus} | Payout: +€{(float)earnings:F2} | Shift Total: €{shiftEarnings:F2}");
 
         SaveProgress();
@@ -181,36 +206,90 @@ public class ShiftManager : MonoBehaviour
         if (IsQuotaMet && !quotaCompletionEventFired)
         {
             quotaCompletionEventFired = true;
-            Debug.Log($"<color=#FBBF24>[ShiftManager]</color> 🏆 DAILY QUOTA ACHIEVED ({deliveriesCompletedToday}/{dailyQuota})! Overtime mode unlocked (+25% tip). Player can continue delivering or End Shift.");
+            Debug.Log($"<color=#FBBF24>[ShiftManager]</color> 🏆 DAILY QUOTA ACHIEVED ({deliveriesCompletedToday}/{dailyQuota})! Overtime unlocked (+{overtimeBonusPercent}% tip, up to +{maxOvertimeDeliveries} rides).");
             OnShiftCompleted?.Invoke();
         }
     }
 
     /// <summary>
-    /// Ends the active shift and opens the DaySummary screen.
-    /// Can be triggered automatically when quota is met, or manually by the player.
+    /// Records a failed delivery (crash or timeout) as a consumed daily shift order slot
+    /// without incrementing successful career/run delivery totals or shift earnings.
+    /// </summary>
+    public void RecordDeliveryFailed()
+    {
+        deliveriesCompletedToday++;
+
+        string status = IsOvertimeCapReached
+            ? "🛑 <color=#EF4444>OVERTIME CAP REACHED</color>"
+            : IsQuotaMet
+                ? $"⚠️ <color=#FBBF24>QUOTA SLOTS USED ({RemainingOvertimeDeliveries}/{maxOvertimeDeliveries} OT LEFT)</color>"
+                : $"({dailyQuota - deliveriesCompletedToday} more needed)";
+        Debug.Log($"<color=#F87171>[ShiftManager]</color> 💥 DELIVERY FAILED (slot consumed)! Today: {deliveriesCompletedToday}/{dailyQuota} {status}");
+
+        SaveProgress();
+
+        OnDeliveryCountChanged?.Invoke(deliveriesCompletedToday, dailyQuota);
+
+        if (IsQuotaMet && !quotaCompletionEventFired)
+        {
+            quotaCompletionEventFired = true;
+            OnShiftCompleted?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// Ends the active shift, evaluates end-of-day solvency against daily bills,
+    /// and transitions to DaySummary (solvent) or RunGameOver (bankruptcy).
     /// </summary>
     public void EndShift()
     {
-        // Guard against duplicate settlement if already in DaySummary
-        if (!isShiftActive && GameManager.Instance != null && GameManager.Instance.CurrentState == GameState.DaySummary)
+        // Guard against duplicate settlement if already in DaySummary or RunGameOver
+        if (!isShiftActive && GameManager.Instance != null &&
+            (GameManager.Instance.CurrentState == GameState.DaySummary ||
+             GameManager.Instance.CurrentState == GameState.RunGameOver))
         {
             return;
         }
 
-        Debug.Log($"<color=#F87171>[ShiftManager]</color> 🏁 SHIFT ENDED for Day {currentDay}. Finished {deliveriesCompletedToday} orders today with €{shiftEarnings:F2} earned.");
         isShiftActive = false;
+        bestDayReached = Mathf.Max(bestDayReached, currentDay);
 
-        // Sync with BillsManager: if BillsManager exists, total unpaid debt represents daily debt
-        if (DoomDriver.Economy.BillsManager.Instance != null)
+        // Sync with BillsManager if present so solvency checks evaluate actual unpaid bills
+        bool hasBillsManager = DoomDriver.Economy.BillsManager.Instance != null;
+        if (hasBillsManager)
         {
-            float pendingDebt = DoomDriver.Economy.BillsManager.Instance.TotalUnpaidDebt;
-            dailyBills = pendingDebt;
-            Debug.Log($"<color=#F87171>[ShiftManager]</color> Unpaid living expenses/debt at end of shift: €{pendingDebt:F2}.");
+            dailyBills = DoomDriver.Economy.BillsManager.Instance.TotalUnpaidDebt;
         }
-        else if (WalletManager.Instance != null && dailyBills > 0f)
+
+        float walletBalance = WalletManager.Instance != null ? WalletManager.Instance.Balance : dailyBills;
+        LastBalanceBeforeBills = walletBalance;
+
+        if (WalletManager.Instance != null && !DoomDriver.Core.ShiftLifecycleRules.CanCoverDailyBills(walletBalance, dailyBills))
         {
-            WalletManager.Instance.DeductFunds(dailyBills);
+            lastBillsPaid = 0f;
+            LastBankruptcyShortfall = DoomDriver.Core.ShiftLifecycleRules.GetBankruptcyShortfall(walletBalance, dailyBills);
+            SaveProgress();
+
+            Debug.Log($"<color=#EF4444>[ShiftManager]</color> 💸 BANKRUPTCY on Day {currentDay}! Balance €{walletBalance:F2} cannot cover €{dailyBills:F2} daily bills (short by €{LastBankruptcyShortfall:F2}). Triggering RunGameOver.");
+
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.TriggerRunGameOver();
+            }
+            return;
+        }
+
+        Debug.Log($"<color=#F87171>[ShiftManager]</color> 🏁 SHIFT ENDED for Day {currentDay}. Finished {deliveriesCompletedToday} orders today with €{shiftEarnings:F2} earned.");
+
+        lastBillsPaid = 0f;
+        LastBankruptcyShortfall = 0f;
+        if (hasBillsManager)
+        {
+            Debug.Log($"<color=#F87171>[ShiftManager]</color> Unpaid living expenses/debt at end of shift: €{dailyBills:F2}.");
+        }
+        else if (WalletManager.Instance != null && dailyBills > 0f && WalletManager.Instance.DeductFunds(dailyBills))
+        {
+            lastBillsPaid = dailyBills;
         }
 
         SaveProgress();
@@ -228,6 +307,7 @@ public class ShiftManager : MonoBehaviour
     public void AdvanceToNextDay()
     {
         currentDay++;
+        bestDayReached = Mathf.Max(bestDayReached, currentDay);
         deliveriesCompletedToday = 0;
         shiftEarnings = 0f;
         isShiftActive = false;
@@ -270,6 +350,8 @@ public class ShiftManager : MonoBehaviour
         PlayerPrefs.SetInt(KEY_DELIVERIES_TODAY, deliveriesCompletedToday);
         PlayerPrefs.SetInt(KEY_DAILY_QUOTA, dailyQuota);
         PlayerPrefs.SetInt(KEY_CAREER_DELIVERIES, careerTotalDeliveries);
+        PlayerPrefs.SetInt(KEY_RUN_DELIVERIES, runTotalDeliveries);
+        PlayerPrefs.SetInt(KEY_BEST_DAY_REACHED, bestDayReached);
         PlayerPrefs.SetFloat(KEY_SHIFT_EARNINGS, shiftEarnings);
         PlayerPrefs.SetInt(KEY_IS_SHIFT_ACTIVE, isShiftActive ? 1 : 0);
         PlayerPrefs.Save();
@@ -286,10 +368,39 @@ public class ShiftManager : MonoBehaviour
         dailyQuota = PlayerPrefs.GetInt(KEY_DAILY_QUOTA, CalculateDailyQuota(currentDay));
         deliveriesCompletedToday = PlayerPrefs.GetInt(KEY_DELIVERIES_TODAY, 0);
         careerTotalDeliveries = PlayerPrefs.GetInt(KEY_CAREER_DELIVERIES, 0);
+        runTotalDeliveries = PlayerPrefs.GetInt(KEY_RUN_DELIVERIES, 0);
+        bestDayReached = Mathf.Max(currentDay, PlayerPrefs.GetInt(KEY_BEST_DAY_REACHED, currentDay));
         shiftEarnings = PlayerPrefs.GetFloat(KEY_SHIFT_EARNINGS, 0f);
         isShiftActive = PlayerPrefs.GetInt(KEY_IS_SHIFT_ACTIVE, 0) == 1;
 
         quotaCompletionEventFired = IsQuotaMet;
+    }
+
+    /// <summary>
+    /// Resets run-scoped progress (Day = 1, daily/run counters, shift state) while preserving
+    /// career highscores (BestDayReached, CareerTotalDeliveries). Used on RunGameOver -> StartNewRun.
+    /// </summary>
+    public void ResetRun()
+    {
+        bestDayReached = Mathf.Max(bestDayReached, currentDay);
+        currentDay = 1;
+        dailyQuota = CalculateDailyQuota(1);
+        deliveriesCompletedToday = 0;
+        runTotalDeliveries = 0;
+        shiftEarnings = 0f;
+        isShiftActive = false;
+        quotaCompletionEventFired = false;
+        lastBillsPaid = 0f;
+        LastBalanceBeforeBills = 0f;
+        LastBankruptcyShortfall = 0f;
+
+        SaveProgress();
+
+        Debug.Log($"<color=#38BDF8>[ShiftManager]</color> 🔄 Run reset to Day 1 (Quota: {dailyQuota}). Career preserved: Best Day {bestDayReached}, Career Deliveries {careerTotalDeliveries}.");
+
+        OnDayAdvanced?.Invoke(currentDay);
+        OnDeliveryCountChanged?.Invoke(deliveriesCompletedToday, dailyQuota);
+        OnShiftEarningsChanged?.Invoke(shiftEarnings);
     }
 
     /// <summary>
@@ -302,6 +413,8 @@ public class ShiftManager : MonoBehaviour
         PlayerPrefs.DeleteKey(KEY_DELIVERIES_TODAY);
         PlayerPrefs.DeleteKey(KEY_DAILY_QUOTA);
         PlayerPrefs.DeleteKey(KEY_CAREER_DELIVERIES);
+        PlayerPrefs.DeleteKey(KEY_RUN_DELIVERIES);
+        PlayerPrefs.DeleteKey(KEY_BEST_DAY_REACHED);
         PlayerPrefs.DeleteKey(KEY_SHIFT_EARNINGS);
         PlayerPrefs.DeleteKey(KEY_IS_SHIFT_ACTIVE);
         PlayerPrefs.Save();
@@ -313,10 +426,15 @@ public class ShiftManager : MonoBehaviour
         currentDay = 1;
         dailyQuota = CalculateDailyQuota(1);
         deliveriesCompletedToday = 0;
+        runTotalDeliveries = 0;
         careerTotalDeliveries = 0;
+        bestDayReached = 1;
         shiftEarnings = 0f;
         isShiftActive = false;
         quotaCompletionEventFired = false;
+        lastBillsPaid = 0f;
+        LastBalanceBeforeBills = 0f;
+        LastBankruptcyShortfall = 0f;
 
         Debug.Log("<color=#EF4444>[ShiftManager]</color> ⚠️ Career progress reset to Day 1 defaults (Quota: 3, 0 orders, €0.00).");
 
