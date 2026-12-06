@@ -48,6 +48,8 @@ public class VehicleHealth : MonoBehaviour
         {
             GameManager.Instance.OnDeliveryStarted += ResetHealth;
             GameManager.Instance.OnOrderSelectionStarted += ResetHealth;
+            GameManager.Instance.OnDayBriefingStarted += ResetHealth;
+            GameManager.Instance.OnNewRunStarted += ResetHealth;
         }
     }
 
@@ -57,6 +59,8 @@ public class VehicleHealth : MonoBehaviour
         {
             GameManager.Instance.OnDeliveryStarted -= ResetHealth;
             GameManager.Instance.OnOrderSelectionStarted -= ResetHealth;
+            GameManager.Instance.OnDayBriefingStarted -= ResetHealth;
+            GameManager.Instance.OnNewRunStarted -= ResetHealth;
         }
     }
 

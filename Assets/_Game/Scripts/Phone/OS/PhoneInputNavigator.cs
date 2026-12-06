@@ -54,6 +54,7 @@ namespace DoomDriver.Phone
                 GameManager.Instance.OnOrderSelectionStarted += HandleOrderSelectionStarted;
                 GameManager.Instance.OnDaySummaryStarted += HandleOrderSelectionStarted;
                 GameManager.Instance.OnDeliveryStarted += HandleDeliveryStarted;
+                GameManager.Instance.OnRunGameOver += HandleDeliveryStarted;
             }
         }
 
@@ -72,6 +73,9 @@ namespace DoomDriver.Phone
 
                 GameManager.Instance.OnDeliveryStarted -= HandleDeliveryStarted;
                 GameManager.Instance.OnDeliveryStarted += HandleDeliveryStarted;
+
+                GameManager.Instance.OnRunGameOver -= HandleDeliveryStarted;
+                GameManager.Instance.OnRunGameOver += HandleDeliveryStarted;
             }
 
             if (GameManager.Instance == null || 
@@ -91,6 +95,7 @@ namespace DoomDriver.Phone
                 GameManager.Instance.OnOrderSelectionStarted -= HandleOrderSelectionStarted;
                 GameManager.Instance.OnDaySummaryStarted -= HandleOrderSelectionStarted;
                 GameManager.Instance.OnDeliveryStarted -= HandleDeliveryStarted;
+                GameManager.Instance.OnRunGameOver -= HandleDeliveryStarted;
             }
 
             UnsubscribeFromItems();

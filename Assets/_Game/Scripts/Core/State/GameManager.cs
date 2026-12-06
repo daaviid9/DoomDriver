@@ -31,6 +31,8 @@ public class GameManager : MonoBehaviour
     public event System.Action OnDeliveryCompleted;
     public event System.Action OnDeliveryFailed;
     public event System.Action OnDaySummaryStarted;
+    public event System.Action OnRunGameOver;
+    public event System.Action OnNewRunStarted;
     public event System.Action<FailureReason> OnDeliveryFailedWithReason;
     public FailureReason LastFailureReason { get; private set; } = FailureReason.VehicleCrash;
 
@@ -99,6 +101,10 @@ public class GameManager : MonoBehaviour
 
             case GameState.DaySummary:
                 OnDaySummaryStarted?.Invoke();
+                break;
+
+            case GameState.RunGameOver:
+                OnRunGameOver?.Invoke();
                 break;
         }
 
@@ -178,6 +184,14 @@ public class GameManager : MonoBehaviour
                     }
                 }
             }
+            else if (currentState == GameState.DeliveryFailed && !rewardSettled)
+            {
+                rewardSettled = true;
+                if (ShiftManager.Instance != null)
+                {
+                    ShiftManager.Instance.RecordDeliveryFailed();
+                }
+            }
 
             if (PauseController.Instance != null) PauseController.Instance.SetPaused(false);
             ObstacleSpawner.ClearAllObstacles();
@@ -213,6 +227,41 @@ public class GameManager : MonoBehaviour
     {
         if (PauseController.Instance != null) PauseController.Instance.SetPaused(false);
         ObstacleSpawner.ClearAllObstacles();
+        SetState(GameState.DayBriefing);
+    }
+
+    /// <summary>
+    /// Transitions to the end-of-day bankruptcy screen (RunGameOver).
+    /// </summary>
+    public void TriggerRunGameOver()
+    {
+        if (PauseController.Instance != null) PauseController.Instance.SetPaused(false);
+        ObstacleSpawner.ClearAllObstacles();
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+        SetState(GameState.RunGameOver);
+    }
+
+    /// <summary>
+    /// Resets run-scoped state (wallet, day/shift, obstacles, vehicle HP, and run progression listeners)
+    /// without wiping permanent Doom Garage meta-upgrades or career highscores, then enters DayBriefing.
+    /// </summary>
+    public void StartNewRun()
+    {
+        if (PauseController.Instance != null) PauseController.Instance.SetPaused(false);
+        ObstacleSpawner.ClearAllObstacles();
+
+        if (WalletManager.Instance != null)
+        {
+            WalletManager.Instance.ResetRunWallet();
+        }
+
+        if (ShiftManager.Instance != null)
+        {
+            ShiftManager.Instance.ResetRun();
+        }
+
+        OnNewRunStarted?.Invoke();
         SetState(GameState.DayBriefing);
     }
 

@@ -234,9 +234,10 @@ namespace DoomDriver.Phone
         public void OpenScreen(PhoneScreen targetScreen)
         {
             GameState? currentState = GameManager.Instance != null ? GameManager.Instance.CurrentState : (GameState?)null;
-            if (!PhoneScreenAccessPolicy.CanOpen(targetScreen, currentState))
+            bool isOvertimeCapReached = ShiftManager.Instance != null && ShiftManager.Instance.IsOvertimeCapReached;
+            if (!PhoneScreenAccessPolicy.CanOpen(targetScreen, currentState, isOvertimeCapReached))
             {
-                Debug.Log($"<color=yellow>[PhoneOSController]</color> Access denied for {targetScreen} in state {currentState}.");
+                Debug.Log($"<color=yellow>[PhoneOSController]</color> Access denied for {targetScreen} in state {currentState} (overtimeCapReached={isOvertimeCapReached}).");
                 OnScreenAccessDenied?.Invoke(targetScreen);
                 return;
             }
