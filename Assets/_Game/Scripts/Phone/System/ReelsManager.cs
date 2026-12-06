@@ -1,209 +1,278 @@
+using System;
+using DoomDriver.Phone;
 using UnityEngine;
-using UnityEngine.Video;
-using System.Collections;
-using System.Collections.Generic;
 
+/// <summary>
+/// Coordinates reel playback timing, pause/resume state, Doomscroll Streak progression,
+/// and emits decoupled events for UI, XP progression, and ReelMediaPlayer.
+/// </summary>
 public class ReelsManager : MonoBehaviour
 {
-    [Header("Video Players")]
-    public VideoPlayer playerA;
-    public VideoPlayer playerB;
-    
-    [Header("Render Textures")]
-    public RenderTexture textureA;
-    public RenderTexture textureB;
-    
-    [Header("Screen Material")]
-    public Material screenMaterial; // Screen512 material
-    
-    [Header("Video Clips")]
-    public VideoClip[] reelClips;
-    public bool randomOrder = true;
-    
+    [Header("Media Player (Optional)")]
+    [SerializeField] private ReelMediaPlayer mediaPlayer;
+
     [Header("Timing")]
-    public float reelDuration = 5f;       // How long each reel plays
-    public float swipeDuration = 0.4f;    // How long the swipe animation takes
-    public AnimationCurve swipeCurve = AnimationCurve.EaseInOut(0, 0, 1, 1);
+    public float reelDuration = 5f;
+    [Tooltip("Reaction grace window (seconds) at the start of a new reel. If Space is released within this time, progress resets to 0 without marking the reel interrupted (so the next phone raise only needs 1 full reel to earn a streak).")]
+    [SerializeField, Min(0f)] private float interruptionGraceThreshold = ReelPlaybackTracker.DefaultInterruptionGraceThreshold;
 
-    [Header("Audio")]
-    public AudioSource reelsAudioSource;  // AudioSource pre zvuk reelov
-    public AudioClip[] reelAudioClips;    // Zvuky prislúchajúce k videám (ideálne 5s kúsky)
-    
-    private bool useA = true;              // Which player is currently active
-    private float currentReelTimer = 0f;
-    private bool isSwiping = false;
-    private int lastClipIndex = -1;
-    private bool isActive = false;         // Či je mobil vytiahnutý
-    
-    void Start()
+    [Header("Doomscroll Streak")]
+    [Tooltip("XP multipliers indexed by consecutive uninterrupted reels (0 = base, 1 = 1st uninterrupted reel, etc.).")]
+    [SerializeField] private float[] streakMultipliers = { 1.0f, 1.25f, 1.5f, 2.0f };
+
+    public float NormalizedReelProgress => playbackTracker != null ? playbackTracker.NormalizedProgress : 0f;
+    public bool IsPlaybackActive => isActive;
+    public bool IsPaused => isPaused;
+    public float ReelDuration => playbackTracker != null ? playbackTracker.Duration : Mathf.Max(ReelPlaybackTracker.MinDuration, reelDuration);
+    public int CurrentStreakCount => streakTracker != null ? streakTracker.CurrentStreakCount : 0;
+    public float StreakXpMultiplier => streakTracker != null ? streakTracker.CurrentMultiplier : 1.0f;
+
+    /// <summary>Fired whenever normalized progress [0..1] of the current reel changes (or resets to 0).</summary>
+    public event Action<float> OnReelProgressChanged;
+
+    /// <summary>Fired once when a reel finishes. Argument is true when completed in one continuous hold without lowering the phone.</summary>
+    public event Action<bool> OnReelCompleted;
+
+    /// <summary>Fired when reels active state toggles (raising/lowering phone during delivery).</summary>
+    public event Action<bool> OnPlaybackActiveChanged;
+
+    /// <summary>Fired when Doomscroll Streak count or XP multiplier changes (count, multiplier).</summary>
+    public event Action<int, float> OnStreakChanged;
+
+    /// <summary>Fired when a fresh reel clip should be selected and started.</summary>
+    public event Action OnClipStartRequested;
+
+    /// <summary>Fired when an existing paused reel clip should resume.</summary>
+    public event Action OnClipResumeRequested;
+
+    /// <summary>Fired when game-level pause toggles.</summary>
+    public event Action<bool> OnPauseStateChanged;
+
+    /// <summary>Fired when the active delivery ends and reel session state is cleared.</summary>
+    public event Action OnSessionReset;
+
+    private ReelPlaybackTracker playbackTracker;
+    private DoomscrollStreakTracker streakTracker;
+    private bool isSwiping;
+    private bool isActive;
+    private bool isPaused;
+    private bool subscribedToMedia;
+
+    private void Awake()
     {
-        if (reelClips == null || reelClips.Length == 0)
-        {
-            Debug.LogWarning("No reel clips assigned!");
-            return;
-        }
-        
-        // Prepare first clip
-        playerA.clip = PickNextClip();
-        playerA.targetTexture = textureA;
-        playerA.isLooping = true; // Loopujeme, aby video išlo až kým nepríde swipe
-        
-        // --- PRIDANÉ: Prvotný zvuk ---
-        if (reelsAudioSource != null && reelAudioClips != null && lastClipIndex < reelAudioClips.Length)
-        {
-            reelsAudioSource.clip = reelAudioClips[lastClipIndex];
-            reelsAudioSource.loop = true; 
-        }
-
-        // Set screen material initially
-        if (screenMaterial != null)
-            screenMaterial.mainTexture = textureA;
-
-        // Start paused
-        playerA.Pause();
-        if (reelsAudioSource != null) reelsAudioSource.Pause();
+        EnsureTrackers();
+        if (mediaPlayer == null)
+            mediaPlayer = GetComponent<ReelMediaPlayer>();
     }
-    
-    // --- PRIDANÉ: Ovládanie cez PhoneSystem ---
+
+    private void OnEnable()
+    {
+        SubscribeToMediaPlayer();
+    }
+
+    private void Start()
+    {
+        EnsureTrackers();
+        SubscribeToMediaPlayer();
+        OnReelProgressChanged?.Invoke(0f);
+        OnStreakChanged?.Invoke(0, StreakXpMultiplier);
+    }
+
+    private void OnDisable()
+    {
+        UnsubscribeFromMediaPlayer();
+    }
+
+    private void EnsureTrackers()
+    {
+        if (playbackTracker == null)
+            playbackTracker = new ReelPlaybackTracker(reelDuration, interruptionGraceThreshold);
+
+        if (streakTracker == null)
+            streakTracker = new DoomscrollStreakTracker(streakMultipliers);
+    }
+
+    private void SubscribeToMediaPlayer()
+    {
+        if (mediaPlayer == null || subscribedToMedia)
+            return;
+
+        mediaPlayer.OnSwipeCompleted += HandleSwipeCompleted;
+        subscribedToMedia = true;
+    }
+
+    private void UnsubscribeFromMediaPlayer()
+    {
+        if (mediaPlayer == null || !subscribedToMedia)
+            return;
+
+        mediaPlayer.OnSwipeCompleted -= HandleSwipeCompleted;
+        subscribedToMedia = false;
+    }
+
+    private void OnValidate()
+    {
+        if (playbackTracker != null)
+        {
+            playbackTracker.SetDuration(reelDuration);
+            playbackTracker.SetInterruptionGraceThreshold(interruptionGraceThreshold);
+        }
+
+        if (streakTracker != null)
+        {
+            streakTracker.SetMultipliers(streakMultipliers);
+        }
+    }
+
+    public void SetStreakMultipliers(float[] customMultipliers)
+    {
+        EnsureTrackers();
+        streakMultipliers = customMultipliers;
+        streakTracker.SetMultipliers(customMultipliers);
+        OnStreakChanged?.Invoke(streakTracker.CurrentStreakCount, streakTracker.CurrentMultiplier);
+    }
+
+    public void SetReelDuration(float newDuration)
+    {
+        EnsureTrackers();
+        reelDuration = Mathf.Max(ReelPlaybackTracker.MinDuration, newDuration);
+        playbackTracker.SetDuration(reelDuration);
+    }
+
     public void SetActive(bool active)
     {
-        // Ak práve vyťahujeme mobil, chceme HNEĎ nové video, aby to nevyzeralo zaseknuto
-        if (active && !isActive)
-        {
-            currentReelTimer = 0f; // Resetujeme časovač reelsky
-            
-            // Vyberieme nové video pre aktuálny prehrávač
-            VideoPlayer currentPlayer = useA ? playerA : playerB;
-            currentPlayer.clip = PickNextClip();
-            currentPlayer.Play();
+        EnsureTrackers();
 
-            // Zosynchronizujeme zvuk
-            if (reelsAudioSource != null && reelAudioClips != null && lastClipIndex < reelAudioClips.Length)
-            {
-                reelsAudioSource.clip = reelAudioClips[lastClipIndex];
-                reelsAudioSource.Play();
-            }
-        }
+        if (isActive == active)
+            return;
 
         isActive = active;
+        OnPlaybackActiveChanged?.Invoke(active);
 
-        if (!active)
+        if (active)
         {
-            // Pri schovaní mobilu len pauzneme
-            VideoPlayer currentPlayer = useA ? playerA : playerB;
-            if (currentPlayer.isPlaying) currentPlayer.Pause();
-            if (reelsAudioSource != null && reelsAudioSource.isPlaying) reelsAudioSource.Pause();
-        }
-    }
+            if (isSwiping)
+                return;
 
-    void Update()
-    {
-        // Bežíme časovač len ak je mobil aktívny
-        if (!isActive || isSwiping || reelClips == null || reelClips.Length == 0) return;
-        
-        currentReelTimer += Time.deltaTime;
-        
-        // Time to swipe to next reel?
-        if (currentReelTimer >= reelDuration)
-        {
-            StartCoroutine(SwipeToNextReel());
-        }
-    }
-    
-    VideoClip PickNextClip()
-    {
-        if (reelClips.Length == 1) return reelClips[0];
-        
-        int index;
-        if (randomOrder)
-        {
-            // Pick random, but not the same as last time
-            do
+            bool needsNewClip = playbackTracker.BeginOrResume();
+            if (needsNewClip)
             {
-                index = Random.Range(0, reelClips.Length);
-            } while (index == lastClipIndex);
+                OnClipStartRequested?.Invoke();
+                OnReelProgressChanged?.Invoke(0f);
+            }
+            else
+            {
+                OnClipResumeRequested?.Invoke();
+                OnReelProgressChanged?.Invoke(playbackTracker.NormalizedProgress);
+            }
         }
         else
         {
-            // Sequential
-            index = (lastClipIndex + 1) % reelClips.Length;
-        }
-        
-        lastClipIndex = index;
-        return reelClips[index];
-    }
-    
-    IEnumerator SwipeToNextReel()
-    {
-        isSwiping = true;
-        
-        // Prepare the OTHER player with next clip
-        VideoPlayer currentPlayer = useA ? playerA : playerB;
-        VideoPlayer nextPlayer = useA ? playerB : playerA;
-        RenderTexture currentTex = useA ? textureA : textureB;
-        RenderTexture nextTex = useA ? textureB : textureA;
-        
-        nextPlayer.clip = PickNextClip();
-        nextPlayer.targetTexture = nextTex;
-        nextPlayer.isLooping = true;
-        nextPlayer.Prepare();
-        
-        // Wait for next video to be ready
-        while (!nextPlayer.isPrepared)
-            yield return null;
-        
-        nextPlayer.Play();
+            float previousProgress = playbackTracker.NormalizedProgress;
+            playbackTracker.Pause();
+            ResetStreakWithNotification();
 
-        // --- PRIDANÉ: Prepnutie zvuku súčasne s videom ---
-        if (reelsAudioSource != null && reelAudioClips != null && lastClipIndex < reelAudioClips.Length)
-        {
-            reelsAudioSource.clip = reelAudioClips[lastClipIndex];
-            reelsAudioSource.Play();
-        }
-        
-        // Animate swipe: blend from current texture to next
-        float elapsed = 0f;
-        while (elapsed < swipeDuration)
-        {
-            elapsed += Time.deltaTime;
-            float t = swipeCurve.Evaluate(elapsed / swipeDuration);
-            
-            // Swap texture at midpoint for a "flash" transition
-            // OR use texture offset for slide effect (below)
-            if (screenMaterial != null)
+            if (!Mathf.Approximately(previousProgress, playbackTracker.NormalizedProgress))
             {
-                if (t > 0.5f)
-                    screenMaterial.mainTexture = nextTex;
-                
-                // Slide effect: offset the UV
-                screenMaterial.mainTextureOffset = new Vector2(0, -t);
+                OnReelProgressChanged?.Invoke(playbackTracker.NormalizedProgress);
             }
-            
-            yield return null;
         }
-        
-        // Finalize: new texture fully visible, offset back to 0
-        if (screenMaterial != null)
-        {
-            screenMaterial.mainTexture = nextTex;
-            screenMaterial.mainTextureOffset = Vector2.zero;
-        }
-        
-        // Stop old player to save performance
-        currentPlayer.Stop();
-        
-        // Switch active player
-        useA = !useA;
-        currentReelTimer = 0f;
-        isSwiping = false;
     }
-    
-    void OnDestroy()
+
+    /// <summary>
+    /// Freezes or resumes playback on game pause without interrupting the current reel
+    /// or hiding progress tracking.
+    /// </summary>
+    public void SetPaused(bool paused)
     {
-        // Reset material offset so it doesn't persist after play
-        if (screenMaterial != null)
+        EnsureTrackers();
+
+        if (isPaused == paused)
+            return;
+
+        isPaused = paused;
+        OnPauseStateChanged?.Invoke(paused);
+    }
+
+    /// <summary>
+    /// Clears current reel progress, streak, and clip state when leaving an active delivery.
+    /// </summary>
+    public void ResetSession()
+    {
+        EnsureTrackers();
+
+        isSwiping = false;
+        isActive = false;
+        isPaused = false;
+
+        playbackTracker.ResetSession();
+        ResetStreakWithNotification();
+        OnSessionReset?.Invoke();
+        OnPlaybackActiveChanged?.Invoke(false);
+        OnReelProgressChanged?.Invoke(0f);
+    }
+
+    private void ResetStreakWithNotification()
+    {
+        if (streakTracker != null && streakTracker.Reset())
         {
-            screenMaterial.mainTextureOffset = Vector2.zero;
+            OnStreakChanged?.Invoke(0, streakTracker.CurrentMultiplier);
         }
+    }
+
+    private void Update()
+    {
+        if (isPaused || !isActive || isSwiping)
+            return;
+
+        EnsureTrackers();
+        if (!playbackTracker.HasActiveClip)
+            return;
+
+        float previousProgress = playbackTracker.NormalizedProgress;
+        bool completed = playbackTracker.Tick(Time.deltaTime, out bool withoutInterruption);
+        float currentProgress = playbackTracker.NormalizedProgress;
+
+        if (!Mathf.Approximately(previousProgress, currentProgress))
+        {
+            OnReelProgressChanged?.Invoke(currentProgress);
+        }
+
+        if (completed)
+        {
+            UpdateStreakOnCompletion(withoutInterruption);
+
+            bool hasMediaSwipe = mediaPlayer != null && mediaPlayer.HasClips;
+            if (hasMediaSwipe)
+                isSwiping = true;
+
+            OnReelCompleted?.Invoke(withoutInterruption);
+
+            if (!hasMediaSwipe)
+            {
+                playbackTracker.BeginNextReel();
+                OnReelProgressChanged?.Invoke(0f);
+            }
+        }
+    }
+
+    private void UpdateStreakOnCompletion(bool withoutInterruption)
+    {
+        int previousStreak = streakTracker.CurrentStreakCount;
+        float previousMultiplier = streakTracker.CurrentMultiplier;
+        float newMultiplier = streakTracker.RegisterReelCompleted(withoutInterruption);
+
+        if (streakTracker.CurrentStreakCount != previousStreak ||
+            !Mathf.Approximately(previousMultiplier, newMultiplier))
+        {
+            OnStreakChanged?.Invoke(streakTracker.CurrentStreakCount, newMultiplier);
+        }
+    }
+
+    private void HandleSwipeCompleted()
+    {
+        isSwiping = false;
+        playbackTracker.BeginNextReel();
+        OnReelProgressChanged?.Invoke(0f);
     }
 }

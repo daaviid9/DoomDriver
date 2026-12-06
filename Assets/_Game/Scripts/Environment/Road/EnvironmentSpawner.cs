@@ -3,12 +3,43 @@ using UnityEngine;
 using DoomDriver.Environment;
 
 /// <summary>
+/// Serializable map preset grouping straight road chunks, Y-fork chunks, and map-specific obstacles
+/// loaded from a subfolder of Assets/_Game/Prefabs/Environments (e.g. City_01, Desert_01).
+/// </summary>
+[System.Serializable]
+public class EnvironmentMapSet
+{
+    public string mapName;
+    public GameObject[] straightPrefabs;
+    public GameObject[] yForkPrefabs;
+    public GameObject[] obstaclePrefabs;
+}
+
+/// <summary>
 /// Procedural spawner for modular road chunks and intersections.
 /// Delegates route sequence planning to RoutePlanQueue and leaves GPS publishing to RouteController.
 /// </summary>
 public class EnvironmentSpawner : MonoBehaviour
 {
     public static EnvironmentSpawner Instance { get; private set; }
+
+    [Header("Map Switcher")]
+    [Tooltip("Root folder scanned by the Editor Inspector for map subfolders (each with Chunks/ and Obstacles/).")]
+    [SerializeField] private string environmentsRootFolder = "Assets/_Game/Prefabs/Environments";
+
+    [Tooltip("Available maps auto-loaded from the Environments folder.")]
+    [SerializeField] private List<EnvironmentMapSet> availableMaps = new List<EnvironmentMapSet>();
+
+    [Tooltip("Index of the currently active map in availableMaps.")]
+    [SerializeField] private int activeMapIndex = 0;
+
+    [Tooltip("If enabled, switching maps also updates ObstacleSpawner's edge and barricade prefabs with the map's Obstacles folder.")]
+    [SerializeField] private bool overrideObstacleSpawner = true;
+
+    [Header("World Ground (Auto-Switched by Map)")]
+    [SerializeField] private MeshRenderer worldGroundRenderer;
+    [SerializeField] private Material cityGroundMaterial;
+    [SerializeField] private Material desertGroundMaterial;
 
     [Header("Road Segment Prefabs")]
     [Tooltip("Prefabs for straight road segments with scenery variations.")]
@@ -59,12 +90,19 @@ public class EnvironmentSpawner : MonoBehaviour
 
     public event System.Action<RoadChunk> OnChunkSpawned;
     public event System.Action<RoadChunk> OnChunkDespawned;
+    public event System.Action<string, int> OnMapChanged;
 
     private bool isWorldTurnInProgress = false;
     public bool IsWorldTurnInProgress { get => isWorldTurnInProgress; set => isWorldTurnInProgress = value; }
     public float BranchExitDistanceOffset { get => branchExitDistanceOffset; set => branchExitDistanceOffset = value; }
 
     public IReadOnlyList<GameObject> ActiveChunks => activeChunks;
+    public IReadOnlyList<EnvironmentMapSet> AvailableMaps => availableMaps;
+    public int ActiveMapIndex => activeMapIndex;
+    public string EnvironmentsRootFolder => environmentsRootFolder;
+    public string ActiveMapName => (availableMaps != null && activeMapIndex >= 0 && activeMapIndex < availableMaps.Count && availableMaps[activeMapIndex] != null)
+        ? availableMaps[activeMapIndex].mapName
+        : "Default";
 
     public bool TryGetQueuedTurnDistance(float carZ, out float distanceMeters)
     {
@@ -92,6 +130,14 @@ public class EnvironmentSpawner : MonoBehaviour
             return;
         }
 
+        // Apply active map prefabs before any chunks are spawned
+        if (availableMaps != null && availableMaps.Count > 0)
+        {
+            activeMapIndex = Mathf.Clamp(activeMapIndex, 0, availableMaps.Count - 1);
+            ApplyMapPrefabsInternal(availableMaps[activeMapIndex], updateObstacles: false);
+        }
+
+        // Migrate legacy chunkPrefabs if straightPrefabs array is empty
         if ((straightPrefabs == null || straightPrefabs.Length == 0) && chunkPrefabs != null && chunkPrefabs.Length > 0)
         {
             straightPrefabs = chunkPrefabs;
@@ -106,7 +152,112 @@ public class EnvironmentSpawner : MonoBehaviour
             GameManager.Instance.OnDeliveryStarted += HandleDeliveryStarted;
         }
 
+        // Sync map-specific obstacles once ObstacleSpawner has initialized
+        if (availableMaps != null && availableMaps.Count > 0 && activeMapIndex >= 0 && activeMapIndex < availableMaps.Count)
+        {
+            ApplyMapPrefabsInternal(availableMaps[activeMapIndex], updateObstacles: true);
+        }
+
         InitializeRoad();
+    }
+
+    /// <summary>
+    /// Switches the active environment map by index (e.g. 0 = City_01, 1 = Desert_01).
+    /// </summary>
+    public void SelectMap(int index, bool rebuildRoad = true)
+    {
+        if (availableMaps == null || availableMaps.Count == 0)
+        {
+            Debug.LogWarning("[EnvironmentSpawner] No maps loaded in availableMaps. Click 'Reload Maps from Environments Folder' in the Inspector.");
+            return;
+        }
+
+        activeMapIndex = Mathf.Clamp(index, 0, availableMaps.Count - 1);
+        EnvironmentMapSet map = availableMaps[activeMapIndex];
+        ApplyMapPrefabsInternal(map, updateObstacles: true);
+
+        if (rebuildRoad && Application.isPlaying)
+        {
+            ObstacleSpawner.ClearAllObstacles();
+            InitializeRoad();
+        }
+
+        Debug.Log($"[EnvironmentSpawner] Switched active map to: {ActiveMapName} (index {activeMapIndex})");
+        OnMapChanged?.Invoke(ActiveMapName, activeMapIndex);
+    }
+
+    /// <summary>
+    /// Switches the active environment map by folder/map name (case-insensitive, e.g. "Desert_01").
+    /// </summary>
+    public bool SelectMap(string mapName, bool rebuildRoad = true)
+    {
+        if (availableMaps == null || string.IsNullOrWhiteSpace(mapName)) return false;
+
+        for (int i = 0; i < availableMaps.Count; i++)
+        {
+            if (availableMaps[i] != null && string.Equals(availableMaps[i].mapName, mapName, System.StringComparison.OrdinalIgnoreCase))
+            {
+                SelectMap(i, rebuildRoad);
+                return true;
+            }
+        }
+
+        Debug.LogWarning($"[EnvironmentSpawner] Map '{mapName}' not found in availableMaps.");
+        return false;
+    }
+
+    /// <summary>
+    /// Cycles to the next available map in the Environments folder.
+    /// </summary>
+    public void CycleMap(bool rebuildRoad = true)
+    {
+        if (availableMaps == null || availableMaps.Count <= 1) return;
+        int next = (activeMapIndex + 1) % availableMaps.Count;
+        SelectMap(next, rebuildRoad);
+    }
+
+    private void ApplyMapPrefabsInternal(EnvironmentMapSet map, bool updateObstacles)
+    {
+        if (map == null) return;
+
+        if (map.straightPrefabs != null && map.straightPrefabs.Length > 0)
+        {
+            straightPrefabs = map.straightPrefabs;
+        }
+
+        if (map.yForkPrefabs != null && map.yForkPrefabs.Length > 0)
+        {
+            yForkPrefabs = map.yForkPrefabs;
+        }
+
+        if (updateObstacles && overrideObstacleSpawner && ObstacleSpawner.Instance != null &&
+            map.obstaclePrefabs != null && map.obstaclePrefabs.Length > 0)
+        {
+            ObstacleSpawner.Instance.edgeObstacles = map.obstaclePrefabs;
+            ObstacleSpawner.Instance.barricadePrefabs = map.obstaclePrefabs;
+        }
+
+        UpdateWorldGroundMaterial(map.mapName);
+    }
+
+    private void UpdateWorldGroundMaterial(string mapName)
+    {
+        if (worldGroundRenderer == null)
+        {
+            GameObject groundObj = GameObject.Find("WorldGround");
+            if (groundObj != null) worldGroundRenderer = groundObj.GetComponent<MeshRenderer>();
+        }
+
+        if (worldGroundRenderer == null) return;
+
+        bool isDesert = !string.IsNullOrEmpty(mapName) &&
+                        mapName.IndexOf("Desert", System.StringComparison.OrdinalIgnoreCase) >= 0;
+
+        Material targetMat = isDesert ? desertGroundMaterial : cityGroundMaterial;
+        if (targetMat != null)
+        {
+            worldGroundRenderer.sharedMaterial = targetMat;
+        }
     }
 
     private void OnDestroy()
