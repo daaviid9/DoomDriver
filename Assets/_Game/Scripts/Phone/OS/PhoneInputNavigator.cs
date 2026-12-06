@@ -118,9 +118,8 @@ namespace DoomDriver.Phone
                                   keyboard.numpadEnterKey.wasPressedThisFrame ||
                                   keyboard.spaceKey.wasPressedThisFrame;
 
-            // Back / Exit app: ESC / Backspace
-            bool backPressed = keyboard.escapeKey.wasPressedThisFrame ||
-                               keyboard.backspaceKey.wasPressedThisFrame;
+            // Back / Exit app: Backspace (ESC is reserved for Pause)
+            bool backPressed = keyboard.backspaceKey.wasPressedThisFrame;
 
             if (rightPressed)
             {

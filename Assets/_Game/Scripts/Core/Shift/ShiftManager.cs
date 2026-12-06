@@ -78,8 +78,6 @@ public class ShiftManager : MonoBehaviour
     public float ShiftEarnings => shiftEarnings;
     public float DailyBills => dailyBills;
     public float NetShiftIncome => shiftEarnings - dailyBills;
-    /// <summary>Bills actually deducted by the last EndShift (0 when the wallet could not cover them). Not persisted.</summary>
-    public float LastBillsPaid => lastBillsPaid;
     public int OvertimeBonusPercent => overtimeBonusPercent;
     public int CareerTotalDeliveries => careerTotalDeliveries;
     public bool AllowOvertime => allowOvertime;
@@ -102,7 +100,6 @@ public class ShiftManager : MonoBehaviour
     public static event Action<float> OnShiftEarningsChanged;
 
     private bool quotaCompletionEventFired = false;
-    private float lastBillsPaid = 0f;
 
     // -------------------------------------------------------------------------
     // Unity Lifecycle
@@ -201,15 +198,19 @@ public class ShiftManager : MonoBehaviour
             return;
         }
 
-        Debug.Log($"<color=#F87171>[ShiftManager]</color> 🏁 SHIFT ENDED for Day {currentDay}. Finished {deliveriesCompletedToday} orders today with €{shiftEarnings:F2} earned. Deducting €{dailyBills:F2} daily bills.");
+        Debug.Log($"<color=#F87171>[ShiftManager]</color> 🏁 SHIFT ENDED for Day {currentDay}. Finished {deliveriesCompletedToday} orders today with €{shiftEarnings:F2} earned.");
         isShiftActive = false;
 
-        // DeductFunds is all-or-nothing; remember the outcome so the end-of-day report (ShiftSummaryUI)
-        // can show whether tonight's bills were actually paid instead of assuming they were.
-        lastBillsPaid = 0f;
-        if (WalletManager.Instance != null && dailyBills > 0f && WalletManager.Instance.DeductFunds(dailyBills))
+        // Sync with BillsManager: if BillsManager exists, total unpaid debt represents daily debt
+        if (DoomDriver.Economy.BillsManager.Instance != null)
         {
-            lastBillsPaid = dailyBills;
+            float pendingDebt = DoomDriver.Economy.BillsManager.Instance.TotalUnpaidDebt;
+            dailyBills = pendingDebt;
+            Debug.Log($"<color=#F87171>[ShiftManager]</color> Unpaid living expenses/debt at end of shift: €{pendingDebt:F2}.");
+        }
+        else if (WalletManager.Instance != null && dailyBills > 0f)
+        {
+            WalletManager.Instance.DeductFunds(dailyBills);
         }
 
         SaveProgress();
@@ -305,6 +306,10 @@ public class ShiftManager : MonoBehaviour
         PlayerPrefs.DeleteKey(KEY_IS_SHIFT_ACTIVE);
         PlayerPrefs.Save();
 
+        if (DoomDriver.Economy.BillsManager.Instance != null)
+        {
+            DoomDriver.Economy.BillsManager.Instance.ResetBills();
+        }
         currentDay = 1;
         dailyQuota = CalculateDailyQuota(1);
         deliveriesCompletedToday = 0;
