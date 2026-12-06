@@ -25,7 +25,7 @@ namespace DoomDriver.Phone
                     return IsShopAccessible(currentState);
 
                 case PhoneScreen.BillsApp:
-                    return false;
+                    return !currentState.HasValue || currentState.Value != GameState.DeliveryActive;
 
                 default:
                     return true;

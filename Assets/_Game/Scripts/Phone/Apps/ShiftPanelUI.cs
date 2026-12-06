@@ -74,6 +74,7 @@ namespace DoomDriver.Phone
             ShiftManager.OnDeliveryCountChanged += HandleDeliveryCountChanged;
             ShiftManager.OnShiftEarningsChanged += HandleShiftEarningsChanged;
             ShiftManager.OnDayAdvanced += HandleDayAdvanced;
+            DoomDriver.Economy.BillsManager.OnBillsUpdated += Refresh;
 
             SubscribeToGameManager();
             Refresh();
@@ -85,6 +86,7 @@ namespace DoomDriver.Phone
             ShiftManager.OnDeliveryCountChanged -= HandleDeliveryCountChanged;
             ShiftManager.OnShiftEarningsChanged -= HandleShiftEarningsChanged;
             ShiftManager.OnDayAdvanced -= HandleDayAdvanced;
+            DoomDriver.Economy.BillsManager.OnBillsUpdated -= Refresh;
 
             if (GameManager.Instance != null)
             {
@@ -192,7 +194,9 @@ namespace DoomDriver.Phone
             int delivered = shift != null ? shift.DeliveriesCompletedToday : 0;
             int quota = shift != null ? shift.DailyQuota : 3;
             float earnings = shift != null ? shift.ShiftEarnings : 0f;
-            float bills = shift != null ? shift.DailyBills : 25f;
+            float bills = DoomDriver.Economy.BillsManager.Instance != null 
+                ? DoomDriver.Economy.BillsManager.Instance.TotalUnpaidDebt 
+                : (shift != null ? shift.DailyBills : 25f);
             int bonusPercent = shift != null ? shift.OvertimeBonusPercent : 25;
             bool isShiftActive = shift != null && shift.IsShiftActive;
             bool isQuotaMet = shift != null && shift.IsQuotaMet;

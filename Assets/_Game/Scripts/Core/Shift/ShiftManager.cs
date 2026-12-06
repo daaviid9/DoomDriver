@@ -89,7 +89,6 @@ public class ShiftManager : MonoBehaviour
     public float ShiftEarnings => shiftEarnings;
     public float DailyBills => dailyBills;
     public float NetShiftIncome => shiftEarnings - dailyBills;
-    /// <summary>Bills actually deducted by the last EndShift (0 when the wallet could not cover them). Not persisted.</summary>
     public float LastBillsPaid => lastBillsPaid;
     public int OvertimeBonusPercent => overtimeBonusPercent;
     public int CareerTotalDeliveries => careerTotalDeliveries;
@@ -255,6 +254,13 @@ public class ShiftManager : MonoBehaviour
         isShiftActive = false;
         bestDayReached = Mathf.Max(bestDayReached, currentDay);
 
+        // Sync with BillsManager if present so solvency checks evaluate actual unpaid bills
+        bool hasBillsManager = DoomDriver.Economy.BillsManager.Instance != null;
+        if (hasBillsManager)
+        {
+            dailyBills = DoomDriver.Economy.BillsManager.Instance.TotalUnpaidDebt;
+        }
+
         float walletBalance = WalletManager.Instance != null ? WalletManager.Instance.Balance : dailyBills;
         LastBalanceBeforeBills = walletBalance;
 
@@ -273,11 +279,15 @@ public class ShiftManager : MonoBehaviour
             return;
         }
 
-        Debug.Log($"<color=#F87171>[ShiftManager]</color> 🏁 SHIFT ENDED for Day {currentDay}. Finished {deliveriesCompletedToday} orders today with €{shiftEarnings:F2} earned. Deducting €{dailyBills:F2} daily bills.");
+        Debug.Log($"<color=#F87171>[ShiftManager]</color> 🏁 SHIFT ENDED for Day {currentDay}. Finished {deliveriesCompletedToday} orders today with €{shiftEarnings:F2} earned.");
 
         lastBillsPaid = 0f;
         LastBankruptcyShortfall = 0f;
-        if (WalletManager.Instance != null && dailyBills > 0f && WalletManager.Instance.DeductFunds(dailyBills))
+        if (hasBillsManager)
+        {
+            Debug.Log($"<color=#F87171>[ShiftManager]</color> Unpaid living expenses/debt at end of shift: €{dailyBills:F2}.");
+        }
+        else if (WalletManager.Instance != null && dailyBills > 0f && WalletManager.Instance.DeductFunds(dailyBills))
         {
             lastBillsPaid = dailyBills;
         }
@@ -409,6 +419,10 @@ public class ShiftManager : MonoBehaviour
         PlayerPrefs.DeleteKey(KEY_IS_SHIFT_ACTIVE);
         PlayerPrefs.Save();
 
+        if (DoomDriver.Economy.BillsManager.Instance != null)
+        {
+            DoomDriver.Economy.BillsManager.Instance.ResetBills();
+        }
         currentDay = 1;
         dailyQuota = CalculateDailyQuota(1);
         deliveriesCompletedToday = 0;
