@@ -1,4 +1,5 @@
 using System.Globalization;
+using DoomDriver.Progression;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -31,6 +32,7 @@ namespace DoomDriver.UI
         private bool isShowing;
         private int cachedLevel = 1;
         private int cachedPerkCount = 0;
+        private bool hasCustomProgressionSummary;
 
         private void Awake()
         {
@@ -92,6 +94,7 @@ namespace DoomDriver.UI
         {
             cachedLevel = Mathf.Max(1, levelReached);
             cachedPerkCount = Mathf.Max(0, perksCollected);
+            hasCustomProgressionSummary = true;
 
             if (isShowing && progressionText != null)
             {
@@ -176,6 +179,12 @@ namespace DoomDriver.UI
                 deliveriesText.text = $"{runDeliveries}\n<size=18><color=#64748B>Career: {careerDeliveries}</color></size>";
             }
 
+            if (!hasCustomProgressionSummary && RunProgressionManager.Instance != null)
+            {
+                cachedLevel = Mathf.Max(1, RunProgressionManager.Instance.CurrentLevel);
+                cachedPerkCount = Mathf.Max(0, RunProgressionManager.Instance.TotalPerkRanks);
+            }
+
             if (progressionText != null)
             {
                 progressionText.text = $"Lv {cachedLevel}\n<size=18><color=#64748B>{cachedPerkCount} Perks</color></size>";
@@ -194,6 +203,7 @@ namespace DoomDriver.UI
             Debug.Log("<color=cyan>[RunGameOverUI]</color> Starting New Run...");
             cachedLevel = 1;
             cachedPerkCount = 0;
+            hasCustomProgressionSummary = false;
             SetVisible(false);
             GameManager.Instance.StartNewRun();
         }
