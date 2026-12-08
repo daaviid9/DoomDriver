@@ -521,6 +521,7 @@ MonoBehaviour:
   shopAppPanel: {fileID: 593795293259789939}
   billsAppPanel: {fileID: 266225130493940897}
   clockText: {fileID: 1795956538860093984}
+  clockUI: {fileID: 0}
   navigator: {fileID: 1284759283749102837}
   courierAppUI: {fileID: 2173700088927324797}
   osCanvas: {fileID: 4944052557405553572}
