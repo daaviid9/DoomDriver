@@ -14,6 +14,7 @@ public class GameUIController : MonoBehaviour
     [SerializeField] private GameObject deliveryCompletedPanel;
     [SerializeField] private GameObject deliveryFailedPanel;
     [SerializeField] private GameObject deliveryExpiredPanel;
+    [SerializeField] private GameObject runGameOverPanel;
     [SerializeField] private GameObject pausePanel;
 
     [Header("Delivery Timer")]
@@ -110,6 +111,7 @@ public class GameUIController : MonoBehaviour
                 if (deliveryFailedPanel != null) deliveryFailedPanel.SetActive(false);
                 if (deliveryExpiredPanel != null) deliveryExpiredPanel.SetActive(false);
                 if (deliveryCompletedPanel != null) deliveryCompletedPanel.SetActive(false);
+                if (runGameOverPanel != null) runGameOverPanel.SetActive(false);
                 break;
 
             case GameState.DeliveryActive:
@@ -117,11 +119,13 @@ public class GameUIController : MonoBehaviour
                 if (deliveryCompletedPanel != null) deliveryCompletedPanel.SetActive(false);
                 if (deliveryFailedPanel != null) deliveryFailedPanel.SetActive(false);
                 if (deliveryExpiredPanel != null) deliveryExpiredPanel.SetActive(false);
+                if (runGameOverPanel != null) runGameOverPanel.SetActive(false);
                 break;
 
             case GameState.DeliveryCompleted:
                 if (deliveryFailedPanel != null) deliveryFailedPanel.SetActive(false);
                 if (deliveryExpiredPanel != null) deliveryExpiredPanel.SetActive(false);
+                if (runGameOverPanel != null) runGameOverPanel.SetActive(false);
                 if (deliveryCompletedPanel != null)
                 {
                     deliveryCompletedPanel.SetActive(true);
@@ -130,6 +134,7 @@ public class GameUIController : MonoBehaviour
 
             case GameState.DeliveryFailed:
                 if (deliveryCompletedPanel != null) deliveryCompletedPanel.SetActive(false);
+                if (runGameOverPanel != null) runGameOverPanel.SetActive(false);
                 var reason = GameManager.Instance != null ? GameManager.Instance.LastFailureReason : DoomDriver.Economy.FailureReason.VehicleCrash;
 
                 if (reason == DoomDriver.Economy.FailureReason.VehicleCrash)
@@ -144,6 +149,15 @@ public class GameUIController : MonoBehaviour
                 }
 
                 // Restore cursor visibility and release lock so player can click Retry / Exit buttons
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+                break;
+
+            case GameState.RunGameOver:
+                if (deliveryCompletedPanel != null) deliveryCompletedPanel.SetActive(false);
+                if (deliveryFailedPanel != null) deliveryFailedPanel.SetActive(false);
+                if (deliveryExpiredPanel != null) deliveryExpiredPanel.SetActive(false);
+                if (runGameOverPanel != null) runGameOverPanel.SetActive(true);
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
                 break;
@@ -243,6 +257,12 @@ public class GameUIController : MonoBehaviour
         {
             var expiredUI = canvas.GetComponentInChildren<DoomDriver.UI.DeliveryExpiredUI>(true);
             if (expiredUI != null) deliveryExpiredPanel = expiredUI.gameObject;
+        }
+
+        if (runGameOverPanel == null)
+        {
+            var runGameOverUI = Object.FindFirstObjectByType<DoomDriver.UI.RunGameOverUI>(FindObjectsInactive.Include);
+            if (runGameOverUI != null) runGameOverPanel = runGameOverUI.gameObject;
         }
 
         if (deliveryTimer == null)

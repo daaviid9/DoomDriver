@@ -54,4 +54,17 @@ public class PhoneScreenAccessPolicyTests
     {
         Assert.IsTrue(PhoneScreenAccessPolicy.CanOpen(screen, GameState.OrderSelection));
     }
+
+    [Test]
+    public void CourierApp_WhenOvertimeCapReached_IsDenied()
+    {
+        Assert.IsFalse(PhoneScreenAccessPolicy.CanOpen(PhoneScreen.CourierApp, GameState.OrderSelection, isOvertimeCapReached: true));
+    }
+
+    [TestCase(GameState.DaySummary)]
+    [TestCase(GameState.RunGameOver)]
+    public void CourierApp_AfterShiftEnds_IsDenied(GameState state)
+    {
+        Assert.IsFalse(PhoneScreenAccessPolicy.CanOpen(PhoneScreen.CourierApp, state));
+    }
 }

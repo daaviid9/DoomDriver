@@ -16,8 +16,10 @@ public class WalletManager : MonoBehaviour
     [SerializeField] private bool persistBalance = true;
     public bool PersistsBalance => persistBalance;
 
+    public float InitialBalance => initialBalance;
     private float currentBalance;
     public float Balance => currentBalance;
+    public bool IsInDebt => currentBalance < 0f;
 
     /// <summary>
     /// Event fired whenever the player's balance changes.
@@ -40,6 +42,14 @@ public class WalletManager : MonoBehaviour
         }
 
         LoadBalance();
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this)
+        {
+            Instance = null;
+        }
     }
 
     private void LoadBalance()
@@ -81,6 +91,33 @@ public class WalletManager : MonoBehaviour
         OnBalanceChanged?.Invoke(currentBalance);
         Debug.Log($"<color=orange>[WALLET]</color> Deducted {amount:F1}€. Current Balance: {currentBalance:F1}€");
         return true;
+    }
+
+    /// <summary>
+    /// Deducts money even if it pushes the player's balance below 0 EUR into debt
+    /// (used for delivery crash/timeout penalties during an active shift).
+    /// </summary>
+    public void DeductFundsAllowDebt(float amount)
+    {
+        if (amount <= 0f) return;
+
+        currentBalance -= amount;
+        SaveBalance();
+        OnBalanceChanged?.Invoke(currentBalance);
+        string status = currentBalance < 0f ? " [IN DEBT]" : string.Empty;
+        Debug.Log($"<color=red>[WALLET]</color> Deducted {amount:F2}€ (debt allowed). Current Balance: {currentBalance:F2}€{status}");
+    }
+
+    /// <summary>
+    /// Resets the player's run wallet back to initialBalance (50 EUR) and persists to PlayerPrefs.
+    /// Used on RunGameOver when starting a new run.
+    /// </summary>
+    public void ResetRunWallet()
+    {
+        currentBalance = initialBalance;
+        SaveBalance();
+        OnBalanceChanged?.Invoke(currentBalance);
+        Debug.Log($"<color=cyan>[WALLET]</color> Run wallet reset to {currentBalance:F2}€.");
     }
 
     /// <summary>

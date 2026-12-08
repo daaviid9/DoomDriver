@@ -50,6 +50,8 @@ namespace DoomDriver.Phone
         [Header("Bonus (Overtime) Panel")]
         [Tooltip("Clock-out / End Shift button on the Bonus (Overtime) panel")]
         [SerializeField] private Button clockOutButton;
+        [Tooltip("Optional label displaying remaining Overtime delivery slots (e.g. 'OVERTIME: 1/2 LEFT')")]
+        [SerializeField] private TMP_Text overtimeSlotsText;
 
         [Header("End Shift Panel")]
         [Tooltip("Completed vs quota orders (formatted as 'x/y')")]
@@ -74,12 +76,7 @@ namespace DoomDriver.Phone
             ShiftManager.OnDayAdvanced += HandleDayAdvanced;
             DoomDriver.Economy.BillsManager.OnBillsUpdated += Refresh;
 
-            if (GameManager.Instance != null)
-            {
-                GameManager.Instance.OnGameStateChanged -= HandleGameStateChanged;
-                GameManager.Instance.OnGameStateChanged += HandleGameStateChanged;
-            }
-
+            SubscribeToGameManager();
             Refresh();
         }
 
@@ -94,12 +91,25 @@ namespace DoomDriver.Phone
             if (GameManager.Instance != null)
             {
                 GameManager.Instance.OnGameStateChanged -= HandleGameStateChanged;
+                GameManager.Instance.OnNewRunStarted -= HandleShiftStateChanged;
             }
         }
 
         private void Start()
         {
+            SubscribeToGameManager();
             Refresh();
+        }
+
+        private void SubscribeToGameManager()
+        {
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.OnGameStateChanged -= HandleGameStateChanged;
+                GameManager.Instance.OnGameStateChanged += HandleGameStateChanged;
+                GameManager.Instance.OnNewRunStarted -= HandleShiftStateChanged;
+                GameManager.Instance.OnNewRunStarted += HandleShiftStateChanged;
+            }
         }
 
         private void HandleShiftStateChanged() => Refresh();
@@ -190,9 +200,11 @@ namespace DoomDriver.Phone
             int bonusPercent = shift != null ? shift.OvertimeBonusPercent : 25;
             bool isShiftActive = shift != null && shift.IsShiftActive;
             bool isQuotaMet = shift != null && shift.IsQuotaMet;
-            bool isSummary = GameManager.Instance != null && GameManager.Instance.CurrentState == GameState.DaySummary;
+            bool isOvertimeCapReached = shift != null && shift.IsOvertimeCapReached;
+            GameState? state = GameManager.Instance != null ? GameManager.Instance.CurrentState : (GameState?)null;
+            bool isSummary = state == GameState.DaySummary;
 
-            // 1. Toggle active panel
+            // 1. Toggle active panel (RunGameOverCanvas sits on top as a full-screen overlay, so keep shift panels ready underneath)
             SetPanelActive(startShiftPanel, !isSummary && !isShiftActive);
             SetPanelActive(ongoingPanel, !isSummary && isShiftActive && !isQuotaMet);
             SetPanelActive(bonusPanel, !isSummary && isShiftActive && isQuotaMet);
@@ -204,6 +216,27 @@ namespace DoomDriver.Phone
             SetTexts(ordersProgressTexts, $"{delivered}/{quota} ORDERS");
             SetTexts(dailyBillsTexts, $"- {bills.ToString("F2", CultureInfo.InvariantCulture)}€");
             SetTexts(overtimeBonusTexts, $"+{bonusPercent}%");
+
+            if (overtimeSlotsText != null)
+            {
+                int remainingOt = shift != null ? shift.RemainingOvertimeDeliveries : 0;
+                int maxOt = shift != null ? shift.MaxOvertimeDeliveries : 2;
+                overtimeSlotsText.text = isOvertimeCapReached
+                    ? "OVERTIME LIMIT REACHED"
+                    : $"OVERTIME: {remainingOt}/{maxOt} LEFT";
+            }
+
+            // Hide "Next Order" button once overtime cap (quota + 2) is reached so only Clock Out remains
+            if (openCourierAppButtons != null)
+            {
+                for (int i = 0; i < openCourierAppButtons.Length; i++)
+                {
+                    if (openCourierAppButtons[i] != null)
+                    {
+                        openCourierAppButtons[i].gameObject.SetActive(!isOvertimeCapReached);
+                    }
+                }
+            }
 
             // 3. Update Start Shift & Ongoing specific fields
             if (startShiftDeliveriesText != null)

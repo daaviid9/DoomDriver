@@ -36,6 +36,12 @@ public enum GameState
     /// <summary>
     /// End-of-day settlement: vehicle is stationary, shows total daily earnings, living expenses/bills deducted, and advances day.
     /// </summary>
-    DaySummary
+    DaySummary,
+
+    /// <summary>
+    /// End-of-day bankruptcy: player finished the day unable to cover daily bills (or still in debt).
+    /// Shows run statistics and allows starting a fresh run while keeping permanent meta-upgrades and career highscores.
+    /// </summary>
+    RunGameOver
 }
 
