@@ -76,13 +76,13 @@ namespace DoomDriver.EditorTools
             descObj.transform.SetParent(cardObj.transform, false);
             var descRt = descObj.GetComponent<RectTransform>();
             descRt.anchorMin = new Vector2(0, 0);
-            descRt.anchorMax = new Vector2(0, 0);
+            descRt.anchorMax = new Vector2(1, 0);
             descRt.pivot = new Vector2(0, 0);
-            descRt.anchoredPosition = new Vector2(15, 10);
-            descRt.sizeDelta = new Vector2(280, 32);
+            descRt.offsetMin = new Vector2(15, 8);
+            descRt.offsetMax = new Vector2(-135, 52);
             var descText = descObj.GetComponent<TextMeshProUGUI>();
             if (font != null) descText.font = font;
-            descText.fontSize = 17;
+            descText.fontSize = 22;
             descText.color = new Color(0.7f, 0.7f, 0.7f, 1f);
             descText.enableWordWrapping = true;
             descText.text = "Cardboard walls, radiator screams in D minor.";

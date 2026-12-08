@@ -301,8 +301,8 @@ namespace DoomDriver.Phone
                 bottomBackButton.gameObject.SetActive(targetScreen != PhoneScreen.Home);
             }
 
-            // Fullscreen phone view when paying bills so it is large and easy to read
-            SetFullscreenMode(targetScreen == PhoneScreen.BillsApp);
+            // Keep BillsApp inside the mobile phone screen
+            SetFullscreenMode(false);
 
             // Configure navigation context based on the active screen
             foreach (var kvp in screenPanels)

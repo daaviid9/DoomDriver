@@ -554,7 +554,7 @@ MonoBehaviour:
   mandatoryColor: {r: 0.96, g: 0.62, b: 0.04, a: 1}
   focusedScale: 1.03
   scaleSpeed: 12
-  outline: {fileID: 0}
+  outline: {fileID: 7427693747259523456}
   focusedOutlineColor: {r: 1, g: 1, b: 1, a: 0.9}
   normalOutlineColor: {r: 0, g: 0, b: 0, a: 0.35}
 --- !u!1 &8564869245691512419
@@ -864,9 +864,9 @@ RectTransform:
   m_Father: {fileID: 3108112908908740300}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
-  m_AnchorMax: {x: 0, y: 0}
-  m_AnchoredPosition: {x: 15, y: 10}
-  m_SizeDelta: {x: 280, y: 32}
+  m_AnchorMax: {x: 1, y: 0}
+  m_AnchoredPosition: {x: 15, y: 8}
+  m_SizeDelta: {x: -150, y: 44}
   m_Pivot: {x: 0, y: 0}
 --- !u!222 &5843060123439037038
 CanvasRenderer:
@@ -923,8 +923,8 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 17
-  m_fontSizeBase: 17
+  m_fontSize: 22
+  m_fontSizeBase: 22
   m_fontWeight: 400
   m_enableAutoSizing: 0
   m_fontSizeMin: 18
