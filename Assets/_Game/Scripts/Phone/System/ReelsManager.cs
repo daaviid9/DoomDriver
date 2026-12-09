@@ -27,6 +27,7 @@ public class ReelsManager : MonoBehaviour
     public bool IsPlaybackActive => isActive;
     public bool IsPaused => isPaused;
     public float ReelDuration => playbackTracker != null ? playbackTracker.Duration : Mathf.Max(ReelPlaybackTracker.MinDuration, reelDuration);
+    public float CurrentLengthTierMultiplier => ReelXpCalculator.GetLengthTierMultiplier(ReelDuration);
     public int CurrentStreakCount => streakTracker != null ? streakTracker.CurrentStreakCount : 0;
     public float StreakXpMultiplier => streakTracker != null ? streakTracker.CurrentMultiplier : 1.0f;
 
@@ -38,6 +39,9 @@ public class ReelsManager : MonoBehaviour
 
     /// <summary>Fired once when a reel finishes with full duration, length tier, streak, and series XP breakdown.</summary>
     public event Action<ReelCompletionResult> OnReelCompletedDetailed;
+
+    /// <summary>Fired whenever the active ReelDefinition changes (e.g. start or swipe).</summary>
+    public event Action<ReelDefinition> OnClipChanged;
 
     /// <summary>Fired when reels active state toggles (raising/lowering phone during delivery).</summary>
     public event Action<bool> OnPlaybackActiveChanged;
@@ -126,6 +130,7 @@ public class ReelsManager : MonoBehaviour
         currentReelDef = reelDef;
         currentClipBaseDuration = reelDef != null ? reelDef.EffectiveDuration : reelDuration;
         ApplyEffectiveDuration();
+        OnClipChanged?.Invoke(reelDef);
     }
 
     private void ApplyEffectiveDuration()

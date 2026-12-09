@@ -16,6 +16,7 @@ namespace DoomDriver.Phone
         [Header("UI Target")]
         [SerializeField] private TMP_Text popupText;
         [SerializeField] private string textFormat = "x{0:0.##}!";
+        [SerializeField] private bool showXpOnCompletion = true;
 
         [Header("Popup Animation")]
         [SerializeField, Min(0.02f)] private float popInDuration = 0.14f;
@@ -78,6 +79,7 @@ namespace DoomDriver.Phone
                 return;
 
             reelsManager.OnStreakChanged += HandleStreakChanged;
+            reelsManager.OnReelCompletedDetailed += HandleReelCompletedDetailed;
             reelsManager.OnSessionReset += HideImmediate;
             subscribed = true;
         }
@@ -88,13 +90,14 @@ namespace DoomDriver.Phone
                 return;
 
             reelsManager.OnStreakChanged -= HandleStreakChanged;
+            reelsManager.OnReelCompletedDetailed -= HandleReelCompletedDetailed;
             reelsManager.OnSessionReset -= HideImmediate;
             subscribed = false;
         }
 
         private void HandleStreakChanged(int streakCount, float multiplier)
         {
-            if (popupText == null)
+            if (popupText == null || showXpOnCompletion)
                 return;
 
             if (streakCount <= 0)
@@ -104,6 +107,32 @@ namespace DoomDriver.Phone
             }
 
             PreviewPopup(multiplier);
+        }
+
+        private void HandleReelCompletedDetailed(ReelCompletionResult result)
+        {
+            if (popupText == null || !showXpOnCompletion)
+                return;
+
+            string msg = result.StreakMultiplier > 1.01f
+                ? $"+{result.FinalXp:0} XP (x{result.StreakMultiplier:0.##}!)"
+                : $"+{result.FinalXp:0} XP";
+
+            ShowCustomPopup(msg);
+        }
+
+        private void ShowCustomPopup(string message)
+        {
+            if (popupText == null)
+                return;
+
+            CacheDefaults();
+            popupText.text = message;
+
+            if (popupCoroutine != null)
+                StopCoroutine(popupCoroutine);
+
+            popupCoroutine = StartCoroutine(PopupRoutine());
         }
 
         [ContextMenu("Preview Popup (x1.5!)")]
