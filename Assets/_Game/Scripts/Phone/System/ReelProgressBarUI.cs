@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -15,6 +16,12 @@ namespace DoomDriver.Phone
         [Header("UI Targets (assign at least one)")]
         [SerializeField] private Image fillImage;
         [SerializeField] private Slider progressSlider;
+
+        [Header("Risk/Reward Visuals (Optional)")]
+        [Tooltip("Optional badge text showing clip length & XP tier (e.g. '8s • x1.25 XP').")]
+        [SerializeField] private TMP_Text tierBadgeText;
+        [SerializeField] private Color standardFillColor = new Color(0.20f, 0.83f, 0.60f, 1f);
+        [SerializeField] private Color boostedFillColor = new Color(0.98f, 0.75f, 0.14f, 1f);
 
         [Header("Visibility (Optional)")]
         [Tooltip("Optional root object to toggle visibility. Leave null to keep always active.")]
@@ -66,6 +73,7 @@ namespace DoomDriver.Phone
             {
                 reelsManager.OnReelProgressChanged += HandleProgressChanged;
                 reelsManager.OnPlaybackActiveChanged += HandlePlaybackActiveChanged;
+                reelsManager.OnClipChanged += HandleClipChanged;
                 subscribed = true;
             }
 
@@ -82,6 +90,7 @@ namespace DoomDriver.Phone
             {
                 reelsManager.OnReelProgressChanged -= HandleProgressChanged;
                 reelsManager.OnPlaybackActiveChanged -= HandlePlaybackActiveChanged;
+                reelsManager.OnClipChanged -= HandleClipChanged;
                 subscribed = false;
             }
 
@@ -94,7 +103,36 @@ namespace DoomDriver.Phone
         private void RefreshAll()
         {
             HandleProgressChanged(reelsManager != null ? reelsManager.NormalizedReelProgress : 0f);
+            RefreshTierVisuals();
             UpdateVisibility();
+        }
+
+        private void HandleClipChanged(ReelDefinition _)
+        {
+            RefreshTierVisuals();
+        }
+
+        private void RefreshTierVisuals()
+        {
+            if (reelsManager == null)
+                return;
+
+            float duration = reelsManager.ReelDuration;
+            float tierMult = reelsManager.CurrentLengthTierMultiplier;
+            bool isBoosted = tierMult > 1.01f;
+
+            if (fillImage != null)
+            {
+                fillImage.color = isBoosted ? boostedFillColor : standardFillColor;
+            }
+
+            if (tierBadgeText != null)
+            {
+                int secs = Mathf.RoundToInt(duration);
+                tierBadgeText.text = isBoosted
+                    ? $"{secs}s • x{tierMult:0.##} XP"
+                    : $"{secs}s";
+            }
         }
 
         private void HandleProgressChanged(float normalizedProgress)
