@@ -11785,6 +11785,10 @@ PrefabInstance:
       propertyPath: m_AnchoredPosition.y
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 8268579910946506692, guid: 6ad417a6459302c4e8e0eeb3927acdee, type: 3}
+      propertyPath: m_TextStyleHashCode
+      value: -1183493901
+      objectReference: {fileID: 0}
     - target: {fileID: 8362429518703741827, guid: 6ad417a6459302c4e8e0eeb3927acdee, type: 3}
       propertyPath: m_AnchorMax.y
       value: 0
@@ -14228,7 +14232,7 @@ MonoBehaviour:
     - {fileID: 9042191291421604248, guid: a2a594fc8e11dbf4e8c70ae8f1782a8a, type: 3}
     - {fileID: 175704, guid: 1bbb61c1284e45f40b383e07bc181e6b, type: 3}
     - {fileID: 110776, guid: ff153557b5f50074e99cdd714335e3f5, type: 3}
-  activeMapIndex: 1
+  activeMapIndex: 0
   overrideObstacleSpawner: 1
   worldGroundRenderer: {fileID: 372252502}
   cityGroundMaterial: {fileID: 2100000, guid: b2c3d4e5f6a74890912345678901bc30, type: 2}
@@ -15088,7 +15092,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: a1b2c3d4e5f64789901234567890ab22, type: 2}
   - {fileID: 11400000, guid: a1b2c3d4e5f64789901234567890ab23, type: 2}
   - {fileID: 11400000, guid: a1b2c3d4e5f64789901234567890ab24, type: 2}
-  defaultCondition: 2
+  defaultCondition: 0
   randomizeOnStart: 0
   alternateWeatherPerShift: 1
   transitionDuration: 2

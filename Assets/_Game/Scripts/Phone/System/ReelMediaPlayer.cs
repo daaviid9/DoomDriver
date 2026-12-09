@@ -1,5 +1,7 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
+using DoomDriver.Economy;
 using UnityEngine;
 using UnityEngine.Video;
 
@@ -25,7 +27,12 @@ namespace DoomDriver.Phone
         [Header("Screen Material")]
         [SerializeField] private Material screenMaterial;
 
-        [Header("Video Clips")]
+        [Header("Reel Catalog (Preferred)")]
+        [Tooltip("Data-driven ReelCatalog asset. When populated, overrides legacy reelClips/reelAudioClips arrays.")]
+        [SerializeField] private ReelCatalog reelCatalog;
+        [SerializeField, Range(0f, 1f)] private float seriesContinuationChance = ReelCatalogSelector.DefaultSeriesContinuationChance;
+
+        [Header("Legacy Video Clips (Fallback)")]
         [SerializeField] private VideoClip[] reelClips;
         [SerializeField] private bool randomOrder = true;
 
@@ -37,18 +44,29 @@ namespace DoomDriver.Phone
         [SerializeField] private AudioSource reelsAudioSource;
         [SerializeField] private AudioClip[] reelAudioClips;
 
-        public bool HasClips => reelClips != null && reelClips.Length > 0;
+        public bool HasCatalogReels => catalogEntries.Count > 0;
+        public bool HasClips => HasCatalogReels || (reelClips != null && reelClips.Length > 0);
         public bool IsSwiping => isSwiping;
+        public ReelDefinition CurrentReel => currentReel;
+        public float CurrentClipDuration => currentReel != null ? currentReel.EffectiveDuration : (reelsManager != null ? reelsManager.DefaultReelDuration : 5f);
 
         public event Action OnSwipeCompleted;
+        public event Action<ReelDefinition> OnClipSelected;
 
         private readonly ReelClipSelector clipSelector = new ReelClipSelector();
+        private readonly ReelCatalogSelector catalogSelector = new ReelCatalogSelector();
+        private readonly List<ReelCatalogEntry> catalogEntries = new List<ReelCatalogEntry>();
+        private readonly List<ReelDefinition> validReels = new List<ReelDefinition>();
+        private ReelDefinition currentReel;
+        private AudioClip currentFallbackAudio;
+        private float currentPlaybackSpeed = 1f;
         private bool useA = true;
         private bool isSwiping;
         private bool isActive;
         private bool isPaused;
         private bool subscribed;
         private Coroutine swipeCoroutine;
+        private Coroutine startClipCoroutine;
         private VideoPlayer swipingTargetPlayer;
 
         private VideoPlayer CurrentPlayer => useA ? playerA : playerB;
@@ -58,6 +76,41 @@ namespace DoomDriver.Phone
         {
             if (reelsManager == null)
                 reelsManager = GetComponent<ReelsManager>();
+
+            RebuildCatalogCache();
+        }
+
+        public void SetCatalog(ReelCatalog catalog)
+        {
+            reelCatalog = catalog;
+            RebuildCatalogCache();
+        }
+
+        public void RebuildCatalogCache()
+        {
+            catalogEntries.Clear();
+            validReels.Clear();
+
+            if (reelCatalog == null || reelCatalog.Reels == null)
+                return;
+
+            for (int i = 0; i < reelCatalog.Reels.Count; i++)
+            {
+                ReelDefinition def = reelCatalog.Reels[i];
+                if (def == null || def.VideoClip == null)
+                    continue;
+
+                int idx = validReels.Count;
+                validReels.Add(def);
+                catalogEntries.Add(new ReelCatalogEntry(idx, def.MinOrderDifficulty, def.SeriesId, def.PartIndex));
+            }
+        }
+
+        public void SetPlaybackSpeedMultiplier(float speed)
+        {
+            currentPlaybackSpeed = Mathf.Clamp(speed, 0.5f, 3.0f);
+            if (CurrentPlayer != null) CurrentPlayer.playbackSpeed = currentPlaybackSpeed;
+            if (swipingTargetPlayer != null) swipingTargetPlayer.playbackSpeed = currentPlaybackSpeed;
         }
 
         private void OnEnable()
@@ -212,6 +265,12 @@ namespace DoomDriver.Phone
                 swipeCoroutine = null;
             }
 
+            if (startClipCoroutine != null)
+            {
+                StopCoroutine(startClipCoroutine);
+                startClipCoroutine = null;
+            }
+
             isSwiping = false;
             swipingTargetPlayer = null;
             isActive = false;
@@ -236,16 +295,16 @@ namespace DoomDriver.Phone
         private void StartFreshClip(VideoPlayer targetPlayer, RenderTexture targetTex)
         {
             VideoClip clip = PickNextClip();
-
-            if (targetPlayer != null)
+            if (clip == null)
             {
-                targetPlayer.clip = clip;
-                targetPlayer.targetTexture = targetTex;
-                targetPlayer.isLooping = true;
-                if (!isPaused)
-                    targetPlayer.Play();
-                else
-                    targetPlayer.Pause();
+                Debug.LogWarning("[ReelMediaPlayer] PickNextClip returned null! Run 'Tools -> DoomDriver -> Reels -> Build Reel Catalog From Folder' and assign MainReelCatalog.");
+                return;
+            }
+
+            if (startClipCoroutine != null)
+            {
+                StopCoroutine(startClipCoroutine);
+                startClipCoroutine = null;
             }
 
             if (screenMaterial != null && targetTex != null)
@@ -254,10 +313,52 @@ namespace DoomDriver.Phone
                 screenMaterial.mainTextureOffset = Vector2.zero;
             }
 
+            if (targetPlayer != null)
+            {
+                startClipCoroutine = StartCoroutine(PrepareAndPlayRoutine(targetPlayer, targetTex, clip));
+            }
+
             PlayAudioForCurrentClip(restartFromBeginning: true);
             if (isPaused && reelsAudioSource != null && reelsAudioSource.isPlaying)
             {
                 reelsAudioSource.Pause();
+            }
+        }
+
+        private IEnumerator PrepareAndPlayRoutine(VideoPlayer targetPlayer, RenderTexture targetTex, VideoClip clip)
+        {
+            ConfigurePlayerClip(targetPlayer, targetTex, clip, currentFallbackAudio == null);
+            targetPlayer.Prepare();
+
+            while (!targetPlayer.isPrepared)
+            {
+                yield return null;
+            }
+
+            if (isActive && !isPaused)
+            {
+                targetPlayer.Play();
+            }
+            else
+            {
+                targetPlayer.Pause();
+            }
+
+            startClipCoroutine = null;
+        }
+
+        private void ConfigurePlayerClip(VideoPlayer targetPlayer, RenderTexture targetTex, VideoClip clip, bool enableEmbeddedAudio)
+        {
+            targetPlayer.Stop();
+            targetPlayer.clip = clip;
+            targetPlayer.targetTexture = targetTex;
+            targetPlayer.isLooping = true;
+            targetPlayer.playbackSpeed = currentPlaybackSpeed;
+            targetPlayer.audioOutputMode = VideoAudioOutputMode.Direct;
+            if (targetPlayer.audioTrackCount > 0)
+            {
+                targetPlayer.EnableAudioTrack(0, enableEmbeddedAudio);
+                targetPlayer.SetDirectAudioMute(0, !enableEmbeddedAudio);
             }
         }
 
@@ -309,13 +410,26 @@ namespace DoomDriver.Phone
 
         private void PlayAudioForCurrentClip(bool restartFromBeginning)
         {
-            int clipIndex = clipSelector.LastClipIndex;
-            if (reelsAudioSource == null || reelAudioClips == null || clipIndex < 0 || clipIndex >= reelAudioClips.Length)
+            if (reelsAudioSource == null)
                 return;
 
-            AudioClip targetAudio = reelAudioClips[clipIndex];
+            AudioClip targetAudio = currentFallbackAudio;
+            if (targetAudio == null && !HasCatalogReels)
+            {
+                int clipIndex = clipSelector.LastClipIndex;
+                if (reelAudioClips != null && clipIndex >= 0 && clipIndex < reelAudioClips.Length)
+                {
+                    targetAudio = reelAudioClips[clipIndex];
+                }
+            }
+
             if (targetAudio == null)
+            {
+                if (reelsAudioSource.isPlaying)
+                    reelsAudioSource.Stop();
+                reelsAudioSource.clip = null;
                 return;
+            }
 
             if (restartFromBeginning || reelsAudioSource.clip != targetAudio)
             {
@@ -333,8 +447,33 @@ namespace DoomDriver.Phone
             if (!HasClips)
                 return null;
 
-            int index = clipSelector.PickNextIndex(reelClips.Length, randomOrder, max => UnityEngine.Random.Range(0, max));
-            return index >= 0 ? reelClips[index] : null;
+            if (HasCatalogReels)
+            {
+                DifficultyLevel difficulty = OrderManager.Instance != null && OrderManager.Instance.SelectedOrder != null
+                    ? OrderManager.Instance.SelectedOrder.Difficulty
+                    : DifficultyLevel.Easy;
+
+                int idx = catalogSelector.PickNextIndex(
+                    catalogEntries,
+                    difficulty,
+                    randomOrder,
+                    seriesContinuationChance,
+                    max => UnityEngine.Random.Range(0, max),
+                    () => UnityEngine.Random.value);
+
+                currentReel = idx >= 0 && idx < validReels.Count ? validReels[idx] : null;
+                currentFallbackAudio = currentReel != null ? currentReel.FallbackAudioClip : null;
+                OnClipSelected?.Invoke(currentReel);
+                return currentReel != null ? currentReel.VideoClip : null;
+            }
+
+            currentReel = null;
+            int legacyIdx = clipSelector.PickNextIndex(reelClips.Length, randomOrder, max => UnityEngine.Random.Range(0, max));
+            currentFallbackAudio = (reelAudioClips != null && legacyIdx >= 0 && legacyIdx < reelAudioClips.Length)
+                ? reelAudioClips[legacyIdx]
+                : null;
+            OnClipSelected?.Invoke(null);
+            return legacyIdx >= 0 ? reelClips[legacyIdx] : null;
         }
 
         private IEnumerator SwipeToNextReel()
@@ -350,9 +489,7 @@ namespace DoomDriver.Phone
 
             if (nextPlayer != null)
             {
-                nextPlayer.clip = nextClip;
-                nextPlayer.targetTexture = nextTex;
-                nextPlayer.isLooping = true;
+                ConfigurePlayerClip(nextPlayer, nextTex, nextClip, currentFallbackAudio == null);
                 nextPlayer.Prepare();
 
                 while (!nextPlayer.isPrepared || isPaused)
@@ -370,13 +507,19 @@ namespace DoomDriver.Phone
             }
             else
             {
-                int clipIndex = clipSelector.LastClipIndex;
-                if (reelsAudioSource != null && reelAudioClips != null && clipIndex >= 0 && clipIndex < reelAudioClips.Length)
+                if (reelsAudioSource != null)
                 {
                     reelsAudioSource.Stop();
-                    reelsAudioSource.clip = reelAudioClips[clipIndex];
-                    reelsAudioSource.Play();
-                    reelsAudioSource.Pause();
+                    if (currentFallbackAudio != null)
+                    {
+                        reelsAudioSource.clip = currentFallbackAudio;
+                        reelsAudioSource.Play();
+                        reelsAudioSource.Pause();
+                    }
+                    else
+                    {
+                        reelsAudioSource.clip = null;
+                    }
                 }
             }
 
@@ -417,6 +560,12 @@ namespace DoomDriver.Phone
             useA = !useA;
             swipingTargetPlayer = null;
             swipeCoroutine = null;
+            if (startClipCoroutine != null)
+            {
+                StopCoroutine(startClipCoroutine);
+                startClipCoroutine = null;
+            }
+
             isSwiping = false;
 
             if (!isActive || isPaused)

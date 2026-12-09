@@ -11,8 +11,10 @@ public class ReelsManager : MonoBehaviour
     [Header("Media Player (Optional)")]
     [SerializeField] private ReelMediaPlayer mediaPlayer;
 
-    [Header("Timing")]
+    [Header("Timing & XP")]
     public float reelDuration = 5f;
+    [SerializeField, Min(0.1f)] private float baseXpPerSecond = ReelXpCalculator.DefaultBaseXpPerSecond;
+    [SerializeField, Min(0f)] private float seriesCompletionBonusRatio = ReelXpCalculator.DefaultSeriesCompletionBonusRatio;
     [Tooltip("Reaction grace window (seconds) at the start of a new reel. If Space is released within this time, progress resets to 0 without marking the reel interrupted (so the next phone raise only needs 1 full reel to earn a streak).")]
     [SerializeField, Min(0f)] private float interruptionGraceThreshold = ReelPlaybackTracker.DefaultInterruptionGraceThreshold;
 
@@ -20,6 +22,7 @@ public class ReelsManager : MonoBehaviour
     [Tooltip("XP multipliers indexed by consecutive uninterrupted reels (0 = base, 1 = 1st uninterrupted reel, etc.).")]
     [SerializeField] private float[] streakMultipliers = { 1.0f, 1.25f, 1.5f, 2.0f };
 
+    public float DefaultReelDuration => reelDuration;
     public float NormalizedReelProgress => playbackTracker != null ? playbackTracker.NormalizedProgress : 0f;
     public bool IsPlaybackActive => isActive;
     public bool IsPaused => isPaused;
@@ -32,6 +35,9 @@ public class ReelsManager : MonoBehaviour
 
     /// <summary>Fired once when a reel finishes. Argument is true when completed in one continuous hold without lowering the phone.</summary>
     public event Action<bool> OnReelCompleted;
+
+    /// <summary>Fired once when a reel finishes with full duration, length tier, streak, and series XP breakdown.</summary>
+    public event Action<ReelCompletionResult> OnReelCompletedDetailed;
 
     /// <summary>Fired when reels active state toggles (raising/lowering phone during delivery).</summary>
     public event Action<bool> OnPlaybackActiveChanged;
@@ -53,6 +59,9 @@ public class ReelsManager : MonoBehaviour
 
     private ReelPlaybackTracker playbackTracker;
     private DoomscrollStreakTracker streakTracker;
+    private float durationScale = 1f;
+    private float currentClipBaseDuration = 5f;
+    private ReelDefinition currentReelDef;
     private bool isSwiping;
     private bool isActive;
     private bool isPaused;
@@ -98,6 +107,7 @@ public class ReelsManager : MonoBehaviour
             return;
 
         mediaPlayer.OnSwipeCompleted += HandleSwipeCompleted;
+        mediaPlayer.OnClipSelected += HandleClipSelected;
         subscribedToMedia = true;
     }
 
@@ -107,7 +117,28 @@ public class ReelsManager : MonoBehaviour
             return;
 
         mediaPlayer.OnSwipeCompleted -= HandleSwipeCompleted;
+        mediaPlayer.OnClipSelected -= HandleClipSelected;
         subscribedToMedia = false;
+    }
+
+    private void HandleClipSelected(ReelDefinition reelDef)
+    {
+        currentReelDef = reelDef;
+        currentClipBaseDuration = reelDef != null ? reelDef.EffectiveDuration : reelDuration;
+        ApplyEffectiveDuration();
+    }
+
+    private void ApplyEffectiveDuration()
+    {
+        EnsureTrackers();
+        float baseDur = currentClipBaseDuration > 0f ? currentClipBaseDuration : reelDuration;
+        float effective = Mathf.Max(ReelPlaybackTracker.MinDuration, baseDur * durationScale);
+        playbackTracker.SetDuration(effective);
+
+        if (mediaPlayer != null)
+        {
+            mediaPlayer.SetPlaybackSpeedMultiplier(durationScale > 0.01f ? 1f / durationScale : 1f);
+        }
     }
 
     private void OnValidate()
@@ -135,8 +166,19 @@ public class ReelsManager : MonoBehaviour
     public void SetReelDuration(float newDuration)
     {
         EnsureTrackers();
+        float baseRef = Mathf.Max(ReelPlaybackTracker.MinDuration, reelDuration);
         reelDuration = Mathf.Max(ReelPlaybackTracker.MinDuration, newDuration);
-        playbackTracker.SetDuration(reelDuration);
+        durationScale = Mathf.Clamp(reelDuration / baseRef, 0.25f, 2f);
+        ApplyEffectiveDuration();
+    }
+
+    /// <summary>
+    /// Scales all reel durations proportionally (used by perks like Fast-Forward Algorithm, e.g. 0.8f = -20%).
+    /// </summary>
+    public void SetDurationScale(float scale)
+    {
+        durationScale = Mathf.Clamp(scale, 0.25f, 2f);
+        ApplyEffectiveDuration();
     }
 
     public void SetActive(bool active)
@@ -242,11 +284,32 @@ public class ReelsManager : MonoBehaviour
         {
             UpdateStreakOnCompletion(withoutInterruption);
 
+            float clipMult = currentReelDef != null ? currentReelDef.XpMultiplier : 1f;
+            string title = currentReelDef != null ? currentReelDef.Title : "Reel";
+            string seriesId = currentReelDef != null ? currentReelDef.SeriesId : string.Empty;
+            int partIndex = currentReelDef != null ? currentReelDef.PartIndex : 0;
+            int totalParts = currentReelDef != null ? currentReelDef.TotalPartsInSeries : 0;
+
+            ReelCompletionResult result = ReelXpCalculator.Calculate(
+                playbackTracker.Duration,
+                baseXpPerSecond,
+                StreakXpMultiplier,
+                withoutInterruption,
+                clipMult,
+                title,
+                seriesId,
+                partIndex,
+                totalParts,
+                seriesCompletionBonusRatio);
+
+            Debug.Log($"<color=#FBBF24>[ReelsManager]</color> 🎬 Completed '{result.ReelTitle}' ({result.DurationSeconds:F1}s, tier x{result.LengthTierMultiplier:0.##}, streak x{result.StreakMultiplier:0.##}) -> +{result.FinalXp:F0} XP");
+
             bool hasMediaSwipe = mediaPlayer != null && mediaPlayer.HasClips;
             if (hasMediaSwipe)
                 isSwiping = true;
 
             OnReelCompleted?.Invoke(withoutInterruption);
+            OnReelCompletedDetailed?.Invoke(result);
 
             if (!hasMediaSwipe)
             {

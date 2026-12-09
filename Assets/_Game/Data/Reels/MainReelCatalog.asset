@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d8b1e2a3c4f5476091a2b3c4d5e6f702, type: 3}
+  m_Name: MainReelCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.Phone.ReelCatalog
+  reels:
+  - {fileID: 11400000, guid: bb15e01f3dc92a641b17895e63988b1f, type: 2}
+  - {fileID: 11400000, guid: 57532e6dfb96d3d43ba30b36ab016458, type: 2}
+  - {fileID: 11400000, guid: 707a56c2b03e47244b4c7d8ed2cbf135, type: 2}
+  - {fileID: 11400000, guid: f19be1bdca15fbe4bace3af95e8dcb89, type: 2}
+  - {fileID: 11400000, guid: 60af630a4df133e4886aa0b8b1eea964, type: 2}
+  - {fileID: 11400000, guid: e8b8f69577c5b3349b56434900ec45c7, type: 2}
+  - {fileID: 11400000, guid: 58d00f72cf2768242adb805978cde919, type: 2}
+  - {fileID: 11400000, guid: 58be799572b208e4e91f0246c3614305, type: 2}
+  - {fileID: 11400000, guid: fe123d71529804a4b9b2832d2c4b68d8, type: 2}
+  - {fileID: 11400000, guid: 60c229310836336439f846c7a222dcf7, type: 2}
+  - {fileID: 11400000, guid: 65c8997bed61dbb4eaef95eb555c8119, type: 2}
+  - {fileID: 11400000, guid: 2ede5759f0a5e454a94c5db94e532cc4, type: 2}
+  - {fileID: 11400000, guid: 4013b1e17dac6da4595b89514008605f, type: 2}
+  - {fileID: 11400000, guid: e857fe3618a4d554389b3fc17773ed55, type: 2}
+  - {fileID: 11400000, guid: d1dc069ad8e0da542beb8be840a8b189, type: 2}
