@@ -45,6 +45,9 @@ namespace DoomDriver.Phone
             if (reelsManager == null)
                 reelsManager = FindFirstObjectByType<ReelsManager>();
 
+            if (chimeAudioSource != null)
+                chimeAudioSource.ignoreListenerPause = true;
+
             CacheVisualDefaults();
         }
 

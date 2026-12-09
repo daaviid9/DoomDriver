@@ -114,8 +114,8 @@ namespace DoomDriver.Phone
 
             if (PauseController.Instance != null)
             {
-                PauseController.Instance.OnPauseToggled -= HandlePauseToggled;
-                PauseController.Instance.OnPauseToggled += HandlePauseToggled;
+                PauseController.Instance.OnGameplayPauseChanged -= HandlePauseToggled;
+                PauseController.Instance.OnGameplayPauseChanged += HandlePauseToggled;
             }
         }
 
@@ -133,7 +133,7 @@ namespace DoomDriver.Phone
 
             if (PauseController.Instance != null)
             {
-                PauseController.Instance.OnPauseToggled -= HandlePauseToggled;
+                PauseController.Instance.OnGameplayPauseChanged -= HandlePauseToggled;
             }
         }
 

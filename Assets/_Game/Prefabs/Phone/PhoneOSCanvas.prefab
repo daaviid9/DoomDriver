@@ -521,6 +521,7 @@ MonoBehaviour:
   shopAppPanel: {fileID: 593795293259789939}
   billsAppPanel: {fileID: 266225130493940897}
   clockText: {fileID: 1795956538860093984}
+  clockUI: {fileID: 0}
   navigator: {fileID: 1284759283749102837}
   courierAppUI: {fileID: 2173700088927324797}
   osCanvas: {fileID: 4944052557405553572}
@@ -569,6 +570,7 @@ MonoBehaviour:
   - {fileID: 5509614731049020297}
   - {fileID: 3781731957184477826}
   clockOutButton: {fileID: 3762670483285527608}
+  overtimeSlotsText: {fileID: 0}
   endShiftOrdersText: {fileID: 364828508009286945}
   netIncomeText: {fileID: 8093136445327848006}
   advanceDayButton: {fileID: 7823276398468975598}
@@ -1295,7 +1297,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2

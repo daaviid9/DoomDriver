@@ -324,6 +324,28 @@ namespace DoomDriver.Progression
             ResetRunProgression();
         }
 
+#if UNITY_EDITOR
+        [ContextMenu("Editor/Load All Perks From Data Folder")]
+        private void EditorLoadAllPerks()
+        {
+            string[] guids = UnityEditor.AssetDatabase.FindAssets("t:RoguelikePerkDefinition", new[] { "Assets/_Game/Data/Perks" });
+            perkCatalog.Clear();
+            foreach (string guid in guids)
+            {
+                string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
+                var perk = UnityEditor.AssetDatabase.LoadAssetAtPath<RoguelikePerkDefinition>(path);
+                if (perk != null)
+                {
+                    perkCatalog.Add(perk);
+                }
+            }
+
+            perkCatalog.Sort((a, b) => ((int)a.PerkType).CompareTo((int)b.PerkType));
+            UnityEditor.EditorUtility.SetDirty(this);
+            Debug.Log($"<color=#38BDF8>[RunProgressionManager]</color> Loaded {perkCatalog.Count} perk definitions into Perk Catalog.");
+        }
+#endif
+
         private void TriggerNextPendingDraft()
         {
             if (!state.TryBeginNextDraft(draftChoiceCount))

@@ -17,6 +17,8 @@ namespace DoomDriver.Progression
         [SerializeField] private string title = "New Perk";
         [Tooltip("Supports optional {0} (primary level value) and {1} (secondary level value) format placeholders.")]
         [SerializeField, TextArea(2, 4)] private string description = string.Empty;
+        [Tooltip("Short stat highlight shown on the card pill (supports {0} and {1}, e.g. '+{0:0}% SPEED').")]
+        [SerializeField] private string statSummary = string.Empty;
         [SerializeField] private Sprite icon;
 
         [Header("Rarity & Level Scaling")]
@@ -33,6 +35,7 @@ namespace DoomDriver.Progression
         public RoguelikePerkType PerkType => perkType;
         public string Title => string.IsNullOrWhiteSpace(title) ? name : title;
         public string Description => description;
+        public string StatSummary => statSummary;
         public Sprite Icon => icon;
         public PerkRarityDefinition Rarity => rarity;
         public int MaxLevel => Mathf.Max(1, maxLevel);
@@ -64,24 +67,37 @@ namespace DoomDriver.Progression
         /// </summary>
         public string FormatDescriptionForLevel(int level)
         {
-            if (string.IsNullOrEmpty(description))
+            return FormatTemplateForLevel(description, level);
+        }
+
+        /// <summary>
+        /// Formats the short stat summary pill for UI cards, substituting {0}/{1} if placeholders exist.
+        /// </summary>
+        public string FormatStatSummaryForLevel(int level)
+        {
+            return FormatTemplateForLevel(statSummary, level);
+        }
+
+        private string FormatTemplateForLevel(string template, int level)
+        {
+            if (string.IsNullOrEmpty(template))
                 return string.Empty;
 
-            if (!description.Contains("{0", StringComparison.Ordinal) &&
-                !description.Contains("{1", StringComparison.Ordinal))
+            if (!template.Contains("{0", StringComparison.Ordinal) &&
+                !template.Contains("{1", StringComparison.Ordinal))
             {
-                return description;
+                return template;
             }
 
             float primary = GetValueForLevel(level);
             float secondary = GetSecondaryValueForLevel(level);
             try
             {
-                return string.Format(CultureInfo.InvariantCulture, description, primary, secondary);
+                return string.Format(CultureInfo.InvariantCulture, template, primary, secondary);
             }
             catch (FormatException)
             {
-                return description;
+                return template;
             }
         }
 
