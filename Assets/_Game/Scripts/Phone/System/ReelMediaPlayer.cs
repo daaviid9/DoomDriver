@@ -43,6 +43,8 @@ namespace DoomDriver.Phone
         [Header("Audio")]
         [SerializeField] private AudioSource reelsAudioSource;
         [SerializeField] private AudioClip[] reelAudioClips;
+        [Tooltip("Master volume for both embedded video audio and fallback AudioSource clips.")]
+        [SerializeField, Range(0f, 1f)] private float reelVolume = 0.25f;
 
         public bool HasCatalogReels => catalogEntries.Count > 0;
         public bool HasClips => HasCatalogReels || (reelClips != null && reelClips.Length > 0);
@@ -139,6 +141,7 @@ namespace DoomDriver.Phone
             if (reelsAudioSource != null)
             {
                 reelsAudioSource.loop = true;
+                reelsAudioSource.volume = reelVolume;
                 reelsAudioSource.Pause();
             }
 
@@ -359,7 +362,15 @@ namespace DoomDriver.Phone
             {
                 targetPlayer.EnableAudioTrack(0, enableEmbeddedAudio);
                 targetPlayer.SetDirectAudioMute(0, !enableEmbeddedAudio);
+                targetPlayer.SetDirectAudioVolume(0, reelVolume);
             }
+        }
+
+        private void OnValidate()
+        {
+            if (reelsAudioSource != null) reelsAudioSource.volume = reelVolume;
+            if (playerA != null && playerA.audioTrackCount > 0) playerA.SetDirectAudioVolume(0, reelVolume);
+            if (playerB != null && playerB.audioTrackCount > 0) playerB.SetDirectAudioVolume(0, reelVolume);
         }
 
         private void ResumeCurrentClip(VideoPlayer targetPlayer, RenderTexture targetTex)
@@ -434,6 +445,7 @@ namespace DoomDriver.Phone
             if (restartFromBeginning || reelsAudioSource.clip != targetAudio)
             {
                 reelsAudioSource.clip = targetAudio;
+                reelsAudioSource.volume = reelVolume;
                 reelsAudioSource.Play();
             }
             else if (!reelsAudioSource.isPlaying)
