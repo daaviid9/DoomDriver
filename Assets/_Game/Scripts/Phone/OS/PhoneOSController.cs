@@ -327,6 +327,16 @@ namespace DoomDriver.Phone
             OpenScreen(PhoneScreen.Home);
         }
 
+        /// <summary>
+        /// Re-scans active IPhoneNavigable controls on the Home Screen (e.g. after ShiftPanelUI
+        /// switches between Start Shift, Ongoing, Bonus/Clock Out, and End Shift panels).
+        /// </summary>
+        public void RefreshHomeNavigation(int preferredIndex = 0)
+        {
+            if (CurrentScreen != PhoneScreen.Home || navigator == null || homeScreenPanel == null) return;
+            SetupPanelNavigation(homeScreenPanel, preferredIndex, columns: 2);
+        }
+
         private void ConfigureNavigationForScreen(PhoneScreen screen)
         {
             if (navigator == null) return;

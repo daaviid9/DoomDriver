@@ -20,6 +20,9 @@ public class GameUIController : MonoBehaviour
     [Header("Delivery Timer")]
     [SerializeField] private DoomDriver.UI.DeliveryTimerUI deliveryTimer;
 
+    [Header("Run Progression HUD")]
+    [SerializeField] private DoomDriver.UI.RunProgressionHUD runProgressionHud;
+
     [Header("Distance & Score Display")]
     [SerializeField] private TMP_Text scoreText;
     [SerializeField] private TMP_Text highscoreText;
@@ -101,6 +104,12 @@ public class GameUIController : MonoBehaviour
 
     private void HandleGameStateChanged(GameState state)
     {
+        bool isDriving = state == GameState.DeliveryActive;
+        if (scoreText != null && scoreText.gameObject.activeSelf != isDriving)
+        {
+            scoreText.gameObject.SetActive(isDriving);
+        }
+
         switch (state)
         {
             case GameState.DayBriefing:
@@ -183,7 +192,9 @@ public class GameUIController : MonoBehaviour
 
             if (isQuotaMet)
             {
-                highscoreText.text = $"Day {day} • Overtime ({delivered}/{quota})";
+                int completedOt = Mathf.Max(0, delivered - quota);
+                int maxOt = ShiftManager.Instance != null ? ShiftManager.Instance.MaxOvertimeDeliveries : 2;
+                highscoreText.text = $"Day {day} • {quota}/{quota} + {completedOt}/{maxOt} OT";
             }
             else
             {
@@ -257,6 +268,22 @@ public class GameUIController : MonoBehaviour
         {
             var expiredUI = canvas.GetComponentInChildren<DoomDriver.UI.DeliveryExpiredUI>(true);
             if (expiredUI != null) deliveryExpiredPanel = expiredUI.gameObject;
+        }
+
+        if (runProgressionHud == null)
+        {
+            runProgressionHud = canvas.GetComponentInChildren<DoomDriver.UI.RunProgressionHUD>(true);
+            if (runProgressionHud == null)
+            {
+                GameObject hudObj = new GameObject("RunProgressionHUD", typeof(RectTransform));
+                hudObj.transform.SetParent(canvas.transform, false);
+                RectTransform rt = hudObj.GetComponent<RectTransform>();
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = Vector2.one;
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = Vector2.zero;
+                runProgressionHud = hudObj.AddComponent<DoomDriver.UI.RunProgressionHUD>();
+            }
         }
 
         if (runGameOverPanel == null)
