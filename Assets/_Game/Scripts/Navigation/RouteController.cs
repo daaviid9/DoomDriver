@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using DoomDriver.Navigation;
+using DoomDriver.Progression;
 
 /// <summary>
 /// Central backend controller for delivery navigation, turn evaluations, and GPS maneuver publishing.
@@ -42,7 +43,10 @@ public class RouteController : MonoBehaviour
     public float SharpTurnDuration { get => sharpTurnDuration; set => sharpTurnDuration = Mathf.Max(0.05f, value); }
     public int CompletedTurnsCount => completedTurnsCount;
     public int MissedTurnsCount => missedTurnsCount;
-    public decimal TotalMissedTurnPenalty => (decimal)(missedTurnsCount * penaltyPerMissedTurn);
+    public float EffectivePenaltyPerMissedTurn => RunPerkRules.GetEffectiveMissedTurnPenalty(
+        penaltyPerMissedTurn,
+        RunProgressionManager.Instance != null && RunProgressionManager.Instance.HasPerk(RoguelikePerkType.NoPenaltyReroute));
+    public decimal TotalMissedTurnPenalty => (decimal)(missedTurnsCount * EffectivePenaltyPerMissedTurn);
     public bool HasActiveManeuver => !string.IsNullOrEmpty(currentManeuverId);
     public DashboardNavigationSource.Maneuver CurrentManeuverDirection => currentManeuverDirection;
 

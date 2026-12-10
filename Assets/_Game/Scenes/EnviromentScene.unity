@@ -7221,6 +7221,7 @@ MonoBehaviour:
   edgeDamage: 15
   smallPenalty: 4
   highPenalty: 7
+  enableSideBoundaryDamage: 0
 --- !u!114 &432921403
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -7285,6 +7286,7 @@ MonoBehaviour:
   inputReader: {fileID: 432921408}
   steeringWheelVisual: {fileID: 432921407}
   bodyRoll: {fileID: 432921406}
+  collisionHandler: {fileID: 0}
 --- !u!114 &432921406
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -7778,6 +7780,7 @@ GameObject:
   - component: {fileID: 505675117}
   - component: {fileID: 505675116}
   - component: {fileID: 505675115}
+  - component: {fileID: 505675119}
   m_Layer: 5
   m_Name: Canvas
   m_TagString: Untagged
@@ -7878,6 +7881,29 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0, y: 0}
+--- !u!114 &505675119
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 505675114}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 25e3754fdab741dfad68943ff5bfd9d3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.UI.PeripheralGpsHUD
+  navigationSource: {fileID: 7243173397531802449}
+  phoneSystem: {fileID: 330585548}
+  reelsManager: {fileID: 2114611482}
+  container: {fileID: 0}
+  arrowRect: {fileID: 0}
+  arrowImage: {fileID: 0}
+  distanceText: {fileID: 0}
+  statusText: {fileID: 0}
+  normalColor: {r: 0.87, g: 0.94, b: 0.86, a: 1}
+  recalculatingColor: {r: 1, g: 0.55, b: 0.12, a: 1}
+  panelColor: {r: 0.06, g: 0.08, b: 0.12, a: 0.84}
 --- !u!1 &526660898
 GameObject:
   m_ObjectHideFlags: 0
@@ -14381,6 +14407,7 @@ MonoBehaviour:
   barricadeChance: 25
   spawnInterval: 14.5
   spawnDistanceForward: 160
+  initialSafeClearance: 65
   laneDistance: 3
   spawnYOffset: -0.5
 --- !u!114 &1650050938
@@ -16807,6 +16834,9 @@ MonoBehaviour:
   - 1.5
   - 2
   streakReleaseGraceSeconds: 0.5
+  enableBonusReels: 0
+  viralReelChance: 0.1
+  viralReelXpMultiplier: 2
 --- !u!82 &2114611484
 AudioSource:
   m_ObjectHideFlags: 0
@@ -17111,6 +17141,7 @@ GameObject:
   - component: {fileID: 2133807321}
   - component: {fileID: 2133807322}
   - component: {fileID: 2133807323}
+  - component: {fileID: 2133807324}
   m_Layer: 0
   m_Name: Progression
   m_TagString: Untagged
@@ -17191,6 +17222,25 @@ MonoBehaviour:
   draftOpenDelaySeconds: 0.18
   resumeStartTimeScale: 0.2
   resumeRampDuration: 0.6
+--- !u!114 &2133807324
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2133807320}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6f4df39839e04536b412c36b3a2c8400, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.Progression.RunPerkEffectCoordinator
+  progressionManager: {fileID: 2133807322}
+  reelsManager: {fileID: 2114611482}
+  vehicleHealth: {fileID: 432921404}
+  speedController: {fileID: 0}
+  progressTracker: {fileID: 0}
+  windshieldWeather: {fileID: 0}
+  windshieldRainEffect: {fileID: 330585562}
 --- !u!1 &2141447637
 GameObject:
   m_ObjectHideFlags: 0
@@ -17760,6 +17810,17 @@ PrefabInstance:
       addedObject: {fileID: 1933495025}
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 5a96d676a8a8c624abcc70a5e125bca8, type: 3}
+--- !u!114 &7243173397531802449 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 6885506618580455242, guid: 5a96d676a8a8c624abcc70a5e125bca8, type: 3}
+  m_PrefabInstance: {fileID: 7243173397531802448}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 26c81dc0521a3c141a938535dcef9d6d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DashboardNavigationSource
 --- !u!1001 &7788110559752289868
 PrefabInstance:
   m_ObjectHideFlags: 0

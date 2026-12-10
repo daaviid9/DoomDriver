@@ -1,4 +1,5 @@
 using UnityEngine;
+using DoomDriver.Progression;
 
 /// <summary>
 /// Detects collisions with road obstacles, applies damage to VehicleHealth,
@@ -40,6 +41,11 @@ public class VehicleCollisionHandler : MonoBehaviour
     /// </summary>
     public event System.Action<ObstacleType, int> OnObstacleHit;
 
+    /// <summary>
+    /// Event fired when Cone Crusher shatters a non-traffic obstacle with zero damage or slowdown.
+    /// </summary>
+    public event System.Action<ObstacleType> OnObstacleShattered;
+
     private void Awake()
     {
         if (health == null) health = GetComponent<VehicleHealth>();
@@ -79,6 +85,28 @@ public class VehicleCollisionHandler : MonoBehaviour
             return;
         }
 
+        // Cone Crusher: non-traffic obstacles shatter harmlessly with zero HP loss and zero slowdown
+        bool canCrush = RunProgressionManager.Instance != null
+            && RunProgressionManager.Instance.HasPerk(RoguelikePerkType.ConeCrusher)
+            && (data == null || data.IsCrushableNonTraffic);
+        if (canCrush)
+        {
+            OnObstacleShattered?.Invoke(type);
+            Destroy(other.gameObject);
+            return;
+        }
+
+        // Resolve damage/shield before applying speed penalty so Bumper Armor prevents slowdown too
+        if (health != null)
+        {
+            VehicleHealth.CollisionDamageOutcome outcome = health.TryApplyCollisionDamage(damage);
+            if (outcome == VehicleHealth.CollisionDamageOutcome.AbsorbedByShield)
+            {
+                Destroy(other.gameObject);
+                return;
+            }
+        }
+
         // Apply speed penalties via WorldSpeedController
         if (damage >= 50)
         {
@@ -99,12 +127,6 @@ public class VehicleCollisionHandler : MonoBehaviour
 
         // Fire collision event
         OnObstacleHit?.Invoke(type, damage);
-
-        // Apply damage to health
-        if (health != null)
-        {
-            health.TakeDamage(damage);
-        }
 
         // Destroy the obstacle GameObject
         Destroy(other.gameObject);

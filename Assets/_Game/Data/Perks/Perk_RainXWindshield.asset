@@ -15,9 +15,10 @@ MonoBehaviour:
   id: RainXWindshield
   perkType: 2
   title: Rain-X Windshield
-  description: 'Clears rain occlusion on the windshield and grants +{0:0}% bad-weather delivery tip.'
-  statSummary: 'CLEAR WINDSHIELD • +{0:0}% TIP'
-  icon: {fileID: 0}
+  description: Clears rain occlusion on the windshield and grants +{0:0}% bad-weather
+    delivery tip.
+  statSummary: "CLEAR WINDSHIELD \u2022 +{0:0}% TIP"
+  icon: {fileID: 21300000, guid: a3950f8238da8ab4a9840b4b4a807870, type: 3}
   rarity: {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10011, type: 2}
   maxLevel: 1
   levelValues:

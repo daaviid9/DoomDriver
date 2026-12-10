@@ -1,18 +1,34 @@
 using UnityEngine;
-using DoomDriver.Economy;
 
 /// <summary>
-/// Manages player vehicle health points (HP), damage, and destruction events.
+/// Manages player vehicle health points (HP), run-scoped Bumper Armor shields, damage, and destruction events.
 /// Strictly decoupled from audio, VFX, and movement.
 /// </summary>
 public class VehicleHealth : MonoBehaviour
 {
+    public enum CollisionDamageOutcome
+    {
+        Ignored,
+        AbsorbedByShield,
+        Damaged
+    }
+
     [Header("Health Settings")]
     [SerializeField] private int maxHealth = 100;
     [SerializeField] private int currentHealth;
 
+    private int baseMaxHealth;
+    private int bonusMaxHealth;
+    private int perkShieldCapacity;
+    private int remainingDeliveryShields;
+    private int unabsorbedCollisionsThisDelivery;
+
     public int MaxHealth => maxHealth;
     public int CurrentHealth => currentHealth;
+    public int BaseMaxHealth => baseMaxHealth;
+    public int PerkShieldCapacity => perkShieldCapacity;
+    public int RemainingDeliveryShields => remainingDeliveryShields;
+    public int UnabsorbedCollisionsThisDelivery => unabsorbedCollisionsThisDelivery;
     public bool IsDestroyed => currentHealth <= 0;
 
     /// <summary>
@@ -21,12 +37,17 @@ public class VehicleHealth : MonoBehaviour
     public event System.Action<int, int> OnHealthChanged;
 
     /// <summary>
+    /// Event fired when Bumper Armor shield count changes. Passes (remainingShields, maxShields).
+    /// </summary>
+    public event System.Action<int, int> OnShieldsChanged;
+
+    /// <summary>
     /// Event fired whenever damage is taken. Passes damage amount.
     /// </summary>
     public event System.Action<int> OnDamageTaken;
 
     /// <summary>
-    /// Event fired when an upgrade (Bumper Armor) absorbs a hit. Passes the damage that was blocked.
+    /// Event fired when Bumper Armor absorbs a hit. Passes the damage that was blocked.
     /// </summary>
     public event System.Action<int> OnDamageAbsorbed;
 
@@ -37,6 +58,8 @@ public class VehicleHealth : MonoBehaviour
 
     private void Awake()
     {
+        baseMaxHealth = Mathf.Max(1, maxHealth);
+        maxHealth = baseMaxHealth + bonusMaxHealth;
         currentHealth = maxHealth;
     }
 
@@ -66,17 +89,80 @@ public class VehicleHealth : MonoBehaviour
 
     public void TakeDamage(int dmg)
     {
-        if (currentHealth <= 0 || dmg <= 0) return;
+        TryApplyCollisionDamage(dmg);
+    }
 
-        // Bumper Armor upgrade swallows the first hit of each delivery.
-        if (UpgradeManager.Instance != null && UpgradeManager.Instance.TryAbsorbCollision())
+    /// <summary>
+    /// Resolves collision damage against Bumper Armor shields first so callers can skip speed penalties when absorbed.
+    /// </summary>
+    public CollisionDamageOutcome TryApplyCollisionDamage(int dmg)
+    {
+        if (currentHealth <= 0 || dmg <= 0) return CollisionDamageOutcome.Ignored;
+
+        if (remainingDeliveryShields > 0)
         {
-            Debug.Log($"<color=lime>[VEHICLE HEALTH]</color> Bumper Armor absorbed {dmg} damage. HP stays {currentHealth}");
+            remainingDeliveryShields--;
+            Debug.Log($"<color=lime>[VEHICLE HEALTH]</color> Bumper Armor absorbed {dmg} damage. Shields left: {remainingDeliveryShields}/{perkShieldCapacity}");
             OnDamageAbsorbed?.Invoke(dmg);
-            return;
+            OnShieldsChanged?.Invoke(remainingDeliveryShields, perkShieldCapacity);
+            return CollisionDamageOutcome.AbsorbedByShield;
         }
 
+        unabsorbedCollisionsThisDelivery++;
         ApplyDamage(dmg);
+        return CollisionDamageOutcome.Damaged;
+    }
+
+    /// <summary>
+    /// Applies bonus Max HP from run perks (e.g. Reinforced Frame) without changing base Inspector configuration.
+    /// </summary>
+    public void SetBonusMaxHealth(int bonus)
+    {
+        int clampedBonus = Mathf.Max(0, bonus);
+        if (baseMaxHealth <= 0)
+        {
+            baseMaxHealth = Mathf.Max(1, maxHealth);
+        }
+
+        bonusMaxHealth = clampedBonus;
+        maxHealth = baseMaxHealth + bonusMaxHealth;
+        currentHealth = Mathf.Min(currentHealth, maxHealth);
+        OnHealthChanged?.Invoke(currentHealth, maxHealth);
+    }
+
+    /// <summary>
+    /// Restores vehicle HP up to MaxHealth (no-op if vehicle is already destroyed).
+    /// </summary>
+    public void Heal(int amount)
+    {
+        if (currentHealth <= 0 || amount <= 0) return;
+
+        int next = Mathf.Min(maxHealth, currentHealth + amount);
+        if (next == currentHealth) return;
+
+        currentHealth = next;
+        OnHealthChanged?.Invoke(currentHealth, maxHealth);
+    }
+
+    /// <summary>
+    /// Configures Bumper Armor shields granted per delivery by the roguelike perk.
+    /// </summary>
+    public void SetPerkShieldCapacity(int capacity)
+    {
+        int nextCapacity = Mathf.Max(0, capacity);
+        int delta = nextCapacity - perkShieldCapacity;
+        perkShieldCapacity = nextCapacity;
+
+        if (delta > 0)
+        {
+            remainingDeliveryShields = Mathf.Min(perkShieldCapacity, remainingDeliveryShields + delta);
+        }
+        else
+        {
+            remainingDeliveryShields = Mathf.Min(perkShieldCapacity, remainingDeliveryShields);
+        }
+
+        OnShieldsChanged?.Invoke(remainingDeliveryShields, perkShieldCapacity);
     }
 
     /// <summary>
@@ -103,7 +189,7 @@ public class VehicleHealth : MonoBehaviour
             OnVehicleDestroyed?.Invoke();
             if (GameManager.Instance != null)
             {
-                GameManager.Instance.FailDelivery(FailureReason.VehicleCrash);
+                GameManager.Instance.FailDelivery(DoomDriver.Economy.FailureReason.VehicleCrash);
             }
         }
 
@@ -112,8 +198,17 @@ public class VehicleHealth : MonoBehaviour
 
     public void ResetHealth()
     {
+        if (baseMaxHealth <= 0)
+        {
+            baseMaxHealth = Mathf.Max(1, maxHealth);
+        }
+
+        maxHealth = baseMaxHealth + bonusMaxHealth;
         currentHealth = maxHealth;
+        remainingDeliveryShields = perkShieldCapacity;
+        unabsorbedCollisionsThisDelivery = 0;
         OnHealthChanged?.Invoke(currentHealth, maxHealth);
+        OnShieldsChanged?.Invoke(remainingDeliveryShields, perkShieldCapacity);
     }
 }
 

@@ -1,4 +1,5 @@
 using UnityEngine;
+using DoomDriver.Progression;
 
 /// <summary>
 /// Controls the speed and acceleration of the moving world during driving.
@@ -38,11 +39,15 @@ public class WorldSpeedController : MonoBehaviour
     private bool isBraking = false;
 
     private InputSystem_Actions controls;
+    private float heavyFootBonusPercent = 0f;
+    private float adrenalineBonusPercent = 0f;
 
     public float CurrentSpeed => currentSpeed;
-    public float DefaultCruiseSpeed => defaultCruiseSpeed;
-    public float TopSpeed => topSpeed;
+    public float DefaultCruiseSpeed => defaultCruiseSpeed * (1f + Mathf.Max(0f, adrenalineBonusPercent) / 100f);
+    public float TopSpeed => topSpeed * RunPerkRules.GetSpeedMultiplier(heavyFootBonusPercent, adrenalineBonusPercent);
+    public float EffectiveAccelerationRate => playerAccelerationRate * RunPerkRules.GetSpeedMultiplier(heavyFootBonusPercent, adrenalineBonusPercent);
     public float MinSpeed => minSpeed;
+    public bool IsAdrenalineActive => adrenalineBonusPercent > 0.01f;
 
     public event System.Action<float> OnSpeedChanged;
 
@@ -115,14 +120,17 @@ public class WorldSpeedController : MonoBehaviour
             forwardInput = controls.Player.Move.ReadValue<Vector2>().y;
         }
 
+        float effectiveTopSpeed = TopSpeed;
+        float effectiveAccel = EffectiveAccelerationRate;
+        float effectiveCruise = DefaultCruiseSpeed;
         float previousSpeed = currentSpeed;
 
         if (forwardInput > 0.05f)
         {
             // Player is accelerating up towards topSpeed
-            if (currentSpeed < topSpeed)
+            if (currentSpeed < effectiveTopSpeed)
             {
-                currentSpeed = Mathf.MoveTowards(currentSpeed, topSpeed, playerAccelerationRate * forwardInput * Time.deltaTime);
+                currentSpeed = Mathf.MoveTowards(currentSpeed, effectiveTopSpeed, effectiveAccel * forwardInput * Time.deltaTime);
             }
         }
         else if (forwardInput < -0.05f)
@@ -135,10 +143,13 @@ public class WorldSpeedController : MonoBehaviour
         }
         else
         {
-            // No forward/backward input: auto-cruise behavior converging to defaultCruiseSpeed
-            if (!Mathf.Approximately(currentSpeed, defaultCruiseSpeed))
+            // No forward/backward input: auto-cruise behavior converging to effectiveCruise
+            if (!Mathf.Approximately(currentSpeed, effectiveCruise))
             {
-                currentSpeed = Mathf.MoveTowards(currentSpeed, defaultCruiseSpeed, naturalDecelerationRate * Time.deltaTime);
+                float convergeRate = adrenalineBonusPercent > 0.01f && currentSpeed < effectiveCruise
+                    ? effectiveAccel
+                    : naturalDecelerationRate;
+                currentSpeed = Mathf.MoveTowards(currentSpeed, effectiveCruise, convergeRate * Time.deltaTime);
             }
         }
 
@@ -146,6 +157,16 @@ public class WorldSpeedController : MonoBehaviour
         {
             OnSpeedChanged?.Invoke(currentSpeed);
         }
+    }
+
+    public void SetHeavyFootBonusPercent(float percent)
+    {
+        heavyFootBonusPercent = Mathf.Max(0f, percent);
+    }
+
+    public void SetAdrenalineBonusPercent(float percent)
+    {
+        adrenalineBonusPercent = Mathf.Max(0f, percent);
     }
 
     /// <summary>

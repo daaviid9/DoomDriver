@@ -15,9 +15,10 @@ MonoBehaviour:
   id: PeripheralGps
   perkType: 1
   title: Peripheral GPS
-  description: 'Displays a compact corner HUD turn arrow and distance countdown while holding the phone.'
-  statSummary: 'CORNER GPS HUD'
-  icon: {fileID: 0}
+  description: Displays a compact corner HUD turn arrow and distance countdown while
+    holding the phone.
+  statSummary: CORNER GPS HUD
+  icon: {fileID: 21300000, guid: fc71040de52bd8e4e90abbca9f36bc83, type: 3}
   rarity: {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10011, type: 2}
   maxLevel: 1
   levelValues:

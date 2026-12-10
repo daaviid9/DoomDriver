@@ -53,6 +53,7 @@ public class DeliveryProgressTracker : MonoBehaviour
 
     private DeliveryOrder currentOrder;
     private bool isMissionActive = false;
+    private float timerRateMultiplier = 1f;
     private const string HighscoreKey = "Highscore";
 
     private void Awake()
@@ -120,7 +121,7 @@ public class DeliveryProgressTracker : MonoBehaviour
         if (PauseController.Instance != null && PauseController.Instance.IsPaused) return;
         if (!isMissionActive) return;
 
-        deliveryTimeElapsed += Time.deltaTime;
+        deliveryTimeElapsed += Time.deltaTime * timerRateMultiplier;
         float forwardSpeed = WorldSpeedController.Instance != null ? WorldSpeedController.Instance.CurrentSpeed : 0f;
         currentDistance += forwardSpeed * Time.deltaTime;
 
@@ -157,6 +158,14 @@ public class DeliveryProgressTracker : MonoBehaviour
             isMissionActive = false;
             OnTargetDistanceReached?.Invoke(currentOrder, isOvertime, currentPenalty, deliveryTimeElapsed);
         }
+    }
+
+    /// <summary>
+    /// Scales how fast the delivery countdown ticks (used by Post-Reel Adrenaline to slow timer drain).
+    /// </summary>
+    public void SetTimerRateMultiplier(float multiplier)
+    {
+        timerRateMultiplier = Mathf.Clamp(multiplier, 0.1f, 2f);
     }
 
     public void ResetProgress()

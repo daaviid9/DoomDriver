@@ -14,8 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.Progression.PerkRarityDefinition
   rarityId: common
   displayName: Common
-  dropWeight: 60
+  dropWeight: 0
   cardColor: {r: 0.58, g: 0.64, b: 0.72, a: 1}
   frameSprite: {fileID: 0}
   frameStyle: Standard
-

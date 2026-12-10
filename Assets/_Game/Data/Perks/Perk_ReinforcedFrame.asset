@@ -15,9 +15,10 @@ MonoBehaviour:
   id: ReinforcedFrame
   perkType: 5
   title: Reinforced Frame
-  description: 'Immediately heals +{1:0} HP on pickup/upgrade and increases Max HP by +{0:0}.'
-  statSummary: '+{1:0} HP • +{0:0} MAX HP'
-  icon: {fileID: 0}
+  description: Immediately heals +{1:0} HP on pickup/upgrade and increases Max HP
+    by +{0:0}.
+  statSummary: "+{1:0} HP \u2022 +{0:0} MAX HP"
+  icon: {fileID: 21300000, guid: 490341e4fba421c45be9845f4eec2ffc, type: 3}
   rarity: {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10011, type: 2}
   maxLevel: 3
   levelValues:

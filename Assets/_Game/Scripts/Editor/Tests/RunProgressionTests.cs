@@ -81,7 +81,7 @@ namespace DoomDriver.Tests
                 new TestPerk(RoguelikePerkType.ReinforcedFrame, Common, 3, new[] { 15f, 30f, 45f }, new[] { 20f, 20f, 20f }),
                 new TestPerk(RoguelikePerkType.FastForwardAlgorithm, Rare, 3, new[] { 0.20f, 0.35f, 0.50f }),
                 new TestPerk(RoguelikePerkType.BumperArmor, Rare, 2, new[] { 1f, 2f }),
-                new TestPerk(RoguelikePerkType.PictureInPicture, Epic, 1),
+                new TestPerk(RoguelikePerkType.VipExpress, Epic, 1),
                 new TestPerk(RoguelikePerkType.TaxWriteOff, Epic, 2, new[] { 0.25f, 0.40f })
             };
         }
@@ -195,7 +195,7 @@ namespace DoomDriver.Tests
             {
                 new TestPerk(RoguelikePerkType.PeripheralGps, Common, 1),
                 new TestPerk(RoguelikePerkType.BumperArmor, Rare, 1),
-                new TestPerk(RoguelikePerkType.PictureInPicture, Epic, 1)
+                new TestPerk(RoguelikePerkType.VipExpress, Epic, 1)
             };
 
             var rng = new System.Random(42);
@@ -220,8 +220,8 @@ namespace DoomDriver.Tests
             state.AddXp(10f);
             Assert.IsTrue(state.TryBeginNextDraft(3));
             Assert.AreEqual(1, state.ActiveDraft.Count);
-            Assert.AreEqual(RoguelikePerkType.PictureInPicture, state.ActiveDraft[0].Perk.PerkType);
-            state.SelectPerkFromActiveDraft(RoguelikePerkType.PictureInPicture);
+            Assert.AreEqual(RoguelikePerkType.VipExpress, state.ActiveDraft[0].Perk.PerkType);
+            state.SelectPerkFromActiveDraft(RoguelikePerkType.VipExpress);
 
             // 4th level-up: All perks maxed -> TryBeginNextDraft returns false and clears queue cleanly
             state.AddXp(10f);
@@ -237,7 +237,7 @@ namespace DoomDriver.Tests
             {
                 new TestPerk(RoguelikePerkType.PeripheralGps, Common, 1),
                 new TestPerk(RoguelikePerkType.BumperArmor, Rare, 1),
-                new TestPerk(RoguelikePerkType.PictureInPicture, Epic, 1)
+                new TestPerk(RoguelikePerkType.VipExpress, Epic, 1)
             };
 
             var rng = new System.Random(2026);
@@ -279,7 +279,7 @@ namespace DoomDriver.Tests
             {
                 new TestPerk(RoguelikePerkType.FastForwardAlgorithm, Rare, 3, new[] { 0.20f, 0.35f, 0.50f }),
                 new TestPerk(RoguelikePerkType.PeripheralGps, Common, 1),
-                new TestPerk(RoguelikePerkType.PictureInPicture, Epic, 1)
+                new TestPerk(RoguelikePerkType.VipExpress, Epic, 1)
             };
 
             var rng = new System.Random(7);

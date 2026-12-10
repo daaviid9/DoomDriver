@@ -57,6 +57,8 @@ namespace DoomDriver.Environment
 
         private float currentEmissionRate;
         private float currentSpeedMultiplier = 1f;
+        private float perkDropletOcclusionMultiplier = 1f;
+        private Color lastRainTint = new Color(0.78f, 0.86f, 0.95f, 0.45f);
         private bool isInitialized;
 
         private void Awake()
@@ -164,6 +166,7 @@ namespace DoomDriver.Environment
 
             currentEmissionRate = Mathf.Max(0f, emissionRate);
             currentSpeedMultiplier = Mathf.Max(0.25f, speedMultiplier);
+            lastRainTint = tint;
 
             // 1. Exterior rain
             emissionModule.rateOverTime = currentEmissionRate;
@@ -182,7 +185,9 @@ namespace DoomDriver.Environment
             // 2. Windshield glass droplets
             if (dropletParticles != null)
             {
-                float dropletRate = enableWindshieldDroplets ? currentEmissionRate * dropletEmissionMultiplier : 0f;
+                float dropletRate = enableWindshieldDroplets
+                    ? currentEmissionRate * dropletEmissionMultiplier * perkDropletOcclusionMultiplier
+                    : 0f;
                 dropletEmission.rateOverTime = dropletRate;
 
                 Color dropletColor = new Color(
@@ -200,6 +205,18 @@ namespace DoomDriver.Environment
                 {
                     if (dropletParticles.isPlaying) dropletParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Scales legacy windshield droplet emission without hiding exterior rain particles (used by Rain-X Windshield).
+        /// </summary>
+        public void SetWindshieldDropletMultiplier(float multiplier)
+        {
+            perkDropletOcclusionMultiplier = Mathf.Clamp01(multiplier);
+            if (isInitialized)
+            {
+                SetRainParameters(currentEmissionRate, currentSpeedMultiplier, lastRainTint);
             }
         }
 
