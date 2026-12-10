@@ -28,21 +28,8 @@ public static class YForkPrefabBuilder
     public static readonly Vector3 RightExitPos = new Vector3(27.086f, 0f, 45.456f);
     public static readonly Vector3 RightExitRot = new Vector3(0f, 45.0f, 0f);
 
-    [InitializeOnLoadMethod]
-    private static void AutoBuildOnCompile()
-    {
-        EditorApplication.delayCall += () =>
-        {
-            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(TargetPrefabPath);
-            if (prefab == null)
-            {
-                Debug.Log("<color=yellow>[YForkPrefabBuilder] Prefab missing or not loaded yet. Building now...</color>");
-                BuildExtendedYForkPrefab();
-            }
-            EnsurePrefabBarrierCollider();
-            ValidateExtendedYForkSetup();
-        };
-    }
+    // Disabled automatic validation on every domain reload to keep the Unity Console clean.
+    // Run via the DoomDriver menu item if manual Y-Fork validation is needed.
 
     [MenuItem("DoomDriver/Environment/Setup Fork Barrier Collider")]
     public static void EnsurePrefabBarrierCollider()

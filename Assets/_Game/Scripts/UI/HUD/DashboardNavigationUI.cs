@@ -21,6 +21,7 @@ public sealed class DashboardNavigationUI : MonoBehaviour
     [SerializeField, Min(0f)] private float warningDistance = 70f;
     [SerializeField] private Color normalColor = new Color(0.87f, 0.9f, 0.82f);
     [SerializeField] private Color recalculatingColor = new Color(1f, 0.55f, 0.12f);
+    [SerializeField] private Color arrivedColor = new Color(0.25f, 0.92f, 0.55f);
 
     private readonly DashboardWarningGate warningGate = new DashboardWarningGate();
     private readonly DashboardArrowBlink arrowBlink = new DashboardArrowBlink();
@@ -130,6 +131,7 @@ public sealed class DashboardNavigationUI : MonoBehaviour
     private void Refresh()
     {
         if (!isActiveAndEnabled) return;
+        bool arrived = gameManager != null && gameManager.CurrentState == GameState.DeliveryCompleted;
         bool navigating = Active && source != null && source.State == DashboardNavigationSource.NavigationState.Navigating;
         bool recalculating = Active && source != null && source.State == DashboardNavigationSource.NavigationState.Recalculating;
         if (arrow != null)
@@ -151,19 +153,21 @@ public sealed class DashboardNavigationUI : MonoBehaviour
 
         if (statusText != null)
         {
-            string label = recalculating ? "Recalculating..." : !navigating ? "Waiting for route"
+            string label = arrived ? "Arrived!"
+                : recalculating ? "Recalculating..." : !navigating ? "Waiting for route"
+                : source.Direction == DashboardNavigationSource.Maneuver.Destination ? "Destination ahead"
                 : source.Direction == DashboardNavigationSource.Maneuver.ForkLeft ? "Take left fork"
                 : source.Direction == DashboardNavigationSource.Maneuver.ForkRight ? "Take right fork"
                 : source.Direction == DashboardNavigationSource.Maneuver.Left ? "Turn left"
                 : source.Direction == DashboardNavigationSource.Maneuver.Right ? "Turn right" : "Continue straight";
             if (statusText.text != label) statusText.text = label;
-            statusText.color = recalculating ? recalculatingColor : normalColor;
+            statusText.color = arrived ? arrivedColor : recalculating ? recalculatingColor : normalColor;
         }
 
-        int meters = navigating ? Mathf.CeilToInt(source.RemainingMeters) : -1;
+        int meters = arrived ? 0 : (navigating ? Mathf.CeilToInt(source.RemainingMeters) : -1);
         if (distanceText != null && (meters != lastMeters || string.IsNullOrEmpty(distanceText.text)))
         {
-            if (navigating) distanceText.SetText("{0} m", meters);
+            if (arrived || navigating) distanceText.SetText("{0} m", meters);
             else distanceText.text = "--";
         }
         lastMeters = meters;

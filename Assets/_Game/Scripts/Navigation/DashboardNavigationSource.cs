@@ -4,7 +4,7 @@ using UnityEngine;
 /// <summary>Presentation boundary for Dev 4: publish route snapshots here, not directly to UI.</summary>
 public sealed class DashboardNavigationSource : MonoBehaviour
 {
-    public enum Maneuver { Left, Right, Straight, ForkLeft, ForkRight }
+    public enum Maneuver { Left, Right, Straight, ForkLeft, ForkRight, Destination }
     public enum NavigationState { NoRoute, Navigating, Recalculating }
 
     public NavigationState State { get; private set; }

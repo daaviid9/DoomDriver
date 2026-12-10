@@ -180,6 +180,21 @@ public class RouteController : MonoBehaviour
             }
         }
 
+        bool hasGoalDistance = DeliveryProgressTracker.Instance != null;
+        float remainingToGoal = hasGoalDistance
+            ? Mathf.Max(0f, DeliveryProgressTracker.Instance.RemainingDistance)
+            : float.PositiveInfinity;
+
+        // Ignore intersections that lie past the delivery destination
+        if (nearestIntersection != null)
+        {
+            float distToIntersection = Mathf.Max(0f, nearestIntersection.GetDistanceToCenter());
+            if (hasGoalDistance && remainingToGoal <= distToIntersection)
+            {
+                nearestIntersection = null;
+            }
+        }
+
         if (nearestIntersection != null)
         {
             float remainingMeters = Mathf.Max(0f, nearestIntersection.GetDistanceToCenter());
@@ -210,23 +225,26 @@ public class RouteController : MonoBehaviour
         else if (GameManager.Instance != null && GameManager.Instance.CurrentState == GameState.DeliveryActive)
         {
             float carZ = VehicleMovement.Instance != null ? VehicleMovement.Instance.transform.position.z : 0f;
-            float straightDistance;
-            if (EnvironmentSpawner.Instance.TryGetQueuedTurnDistance(carZ, out float queuedTurnDist))
+            bool hasQueuedTurn = EnvironmentSpawner.Instance.TryGetQueuedTurnDistance(carZ, out float queuedTurnDist);
+
+            if (hasQueuedTurn && (!hasGoalDistance || queuedTurnDist < remainingToGoal))
             {
-                straightDistance = queuedTurnDist;
+                currentManeuverId = "delivery-straight-corridor";
+                currentManeuverDirection = DashboardNavigationSource.Maneuver.Straight;
+                navigationSource.Publish(currentManeuverId, currentManeuverDirection, queuedTurnDist);
             }
-            else if (DeliveryProgressTracker.Instance != null)
+            else if (hasGoalDistance)
             {
-                straightDistance = DeliveryProgressTracker.Instance.RemainingDistance;
+                currentManeuverId = "delivery-destination";
+                currentManeuverDirection = DashboardNavigationSource.Maneuver.Destination;
+                navigationSource.Publish(currentManeuverId, currentManeuverDirection, remainingToGoal);
             }
             else
             {
-                straightDistance = 150f;
+                currentManeuverId = "delivery-straight-corridor";
+                currentManeuverDirection = DashboardNavigationSource.Maneuver.Straight;
+                navigationSource.Publish(currentManeuverId, currentManeuverDirection, 150f);
             }
-
-            currentManeuverId = "delivery-straight-corridor";
-            currentManeuverDirection = DashboardNavigationSource.Maneuver.Straight;
-            navigationSource.Publish(currentManeuverId, currentManeuverDirection, straightDistance);
         }
         else if (HasActiveManeuver)
         {

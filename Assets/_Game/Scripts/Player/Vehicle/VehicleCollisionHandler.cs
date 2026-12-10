@@ -62,6 +62,12 @@ public class VehicleCollisionHandler : MonoBehaviour
             }
         }
 
+        // Ignore side/curb edge collisions when side boundary damage is disabled in GameManager
+        if (type == ObstacleType.Edge && GameManager.Instance != null && !GameManager.Instance.EnableSideBoundaryDamage)
+        {
+            return;
+        }
+
         // Apply speed penalties via WorldSpeedController
         if (damage >= 50)
         {
