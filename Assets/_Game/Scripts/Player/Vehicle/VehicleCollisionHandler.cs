@@ -16,6 +16,17 @@ public class VehicleCollisionHandler : MonoBehaviour
     [SerializeField] private int smallPenalty = 4;
     [SerializeField] private int highPenalty = 7;
 
+    [Header("Side Boundaries")]
+    [Tooltip("When enabled, hitting the left/right road edge or sidewalk applies curb bounce, crash feedback, and edge damage. Disable for forgiving side boundaries.")]
+    [SerializeField] private bool enableSideBoundaryDamage = false;
+
+    public bool EnableSideBoundaryDamage => enableSideBoundaryDamage;
+
+    public void SetSideBoundaryDamageEnabled(bool enabled)
+    {
+        enableSideBoundaryDamage = enabled;
+    }
+
     private VehicleHealth health;
 
     /// <summary>
@@ -62,8 +73,8 @@ public class VehicleCollisionHandler : MonoBehaviour
             }
         }
 
-        // Ignore side/curb edge collisions when side boundary damage is disabled in GameManager
-        if (type == ObstacleType.Edge && GameManager.Instance != null && !GameManager.Instance.EnableSideBoundaryDamage)
+        // Ignore side/curb edge collisions when side boundary damage is disabled
+        if (type == ObstacleType.Edge && !enableSideBoundaryDamage)
         {
             return;
         }

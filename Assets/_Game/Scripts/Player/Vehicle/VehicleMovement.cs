@@ -49,6 +49,7 @@ public class VehicleMovement : MonoBehaviour
     [SerializeField] private VehicleInputReader inputReader;
     [SerializeField] private SteeringWheelVisual steeringWheelVisual;
     [SerializeField] private VehicleBodyRoll bodyRoll;
+    [SerializeField] private VehicleCollisionHandler collisionHandler;
 
     private int targetLane = 1;
     private float lateralVelocity = 0f;
@@ -92,6 +93,7 @@ public class VehicleMovement : MonoBehaviour
         if (inputReader == null) inputReader = GetComponent<VehicleInputReader>();
         if (steeringWheelVisual == null) steeringWheelVisual = GetComponent<SteeringWheelVisual>();
         if (bodyRoll == null) bodyRoll = GetComponent<VehicleBodyRoll>();
+        if (collisionHandler == null) collisionHandler = GetComponent<VehicleCollisionHandler>();
     }
 
     private void OnEnable()
@@ -211,7 +213,7 @@ public class VehicleMovement : MonoBehaviour
 
         float newX = transform.position.x + lateralVelocity * Time.deltaTime;
 
-        bool sideBoundaryDamageEnabled = GameManager.Instance == null || GameManager.Instance.EnableSideBoundaryDamage;
+        bool sideBoundaryDamageEnabled = collisionHandler == null || collisionHandler.EnableSideBoundaryDamage;
 
         if (newX <= minRoadX)
         {
