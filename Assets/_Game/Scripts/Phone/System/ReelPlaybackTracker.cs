@@ -58,9 +58,9 @@ namespace DoomDriver.Phone
         /// <summary>
         /// Pauses playback. If the reel is still within the initial reaction grace window,
         /// resets elapsed time to 0 without marking it interrupted; otherwise preserves progress
-        /// and marks the current reel as interrupted.
+        /// and optionally marks the current reel as interrupted.
         /// </summary>
-        public void Pause()
+        public void Pause(bool markInterrupted = true)
         {
             if (!HasActiveClip || IsCompleted)
                 return;
@@ -71,7 +71,24 @@ namespace DoomDriver.Phone
                 return;
             }
 
-            WasInterrupted = true;
+            if (markInterrupted)
+            {
+                WasInterrupted = true;
+            }
+        }
+
+        /// <summary>
+        /// Marks the currently active clip as interrupted (called when the release grace window expires).
+        /// </summary>
+        public void MarkInterrupted()
+        {
+            if (!HasActiveClip || IsCompleted)
+                return;
+
+            if (ElapsedTime > InterruptionGraceThreshold)
+            {
+                WasInterrupted = true;
+            }
         }
 
         /// <summary>

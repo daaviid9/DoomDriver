@@ -127,4 +127,35 @@ public class WalletManager : MonoBehaviour
     {
         return currentBalance >= amount;
     }
+
+    /// <summary>
+    /// Pure formatting helper shared by HUD and Phone widgets.
+    /// Formats negative balances clearly as debt (e.g. "-€12.50 (DEBT)") and positive balances as "€50.00".
+    /// </summary>
+    public static string FormatBalance(float amount, bool includeDebtTag = true)
+    {
+        if (amount < 0f)
+        {
+            string abs = Mathf.Abs(amount).ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+            return includeDebtTag ? $"-€{abs} (DEBT)" : $"-€{abs}";
+        }
+
+        return $"€{amount.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)}";
+    }
+
+    /// <summary>
+    /// Returns true when the player's current wallet balance is insufficient to cover today's unpaid bills.
+    /// </summary>
+    public static bool IsAtBankruptcyRisk(float walletBalance, float dailyBills)
+    {
+        return dailyBills > 0f && walletBalance < dailyBills;
+    }
+
+    /// <summary>
+    /// Returns how many more euros the player must earn to cover today's daily bills (0 if already solvent).
+    /// </summary>
+    public static float CalculateBankruptcyShortfall(float walletBalance, float dailyBills)
+    {
+        return Mathf.Max(0f, dailyBills - walletBalance);
+    }
 }

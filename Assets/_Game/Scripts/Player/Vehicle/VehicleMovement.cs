@@ -211,13 +211,22 @@ public class VehicleMovement : MonoBehaviour
 
         float newX = transform.position.x + lateralVelocity * Time.deltaTime;
 
+        bool sideBoundaryDamageEnabled = GameManager.Instance == null || GameManager.Instance.EnableSideBoundaryDamage;
+
         if (newX <= minRoadX)
         {
             newX = minRoadX;
             if (lateralVelocity < 0f)
             {
-                lateralVelocity = curbBounceForce;
-                TriggerCurbBounce();
+                if (sideBoundaryDamageEnabled)
+                {
+                    lateralVelocity = curbBounceForce;
+                    TriggerCurbBounce();
+                }
+                else
+                {
+                    lateralVelocity = 0f;
+                }
             }
         }
         else if (newX >= maxRoadX)
@@ -225,8 +234,15 @@ public class VehicleMovement : MonoBehaviour
             newX = maxRoadX;
             if (lateralVelocity > 0f)
             {
-                lateralVelocity = -curbBounceForce;
-                TriggerCurbBounce();
+                if (sideBoundaryDamageEnabled)
+                {
+                    lateralVelocity = -curbBounceForce;
+                    TriggerCurbBounce();
+                }
+                else
+                {
+                    lateralVelocity = 0f;
+                }
             }
         }
 

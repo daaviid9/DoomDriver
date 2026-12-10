@@ -24,6 +24,17 @@ public class GameManager : MonoBehaviour
     [Tooltip("Name of the scene to load on exit to menu")]
     [SerializeField] private string mainMenuSceneName = "LoadingScreenMenu";
 
+    [Header("Gameplay Modifiers")]
+    [Tooltip("When enabled, hitting the left/right road edge or sidewalk applies curb bounce, crash feedback, and edge damage. Disable for forgiving side boundaries.")]
+    [SerializeField] private bool enableSideBoundaryDamage = false;
+
+    public bool EnableSideBoundaryDamage => enableSideBoundaryDamage;
+
+    public void SetSideBoundaryDamageEnabled(bool enabled)
+    {
+        enableSideBoundaryDamage = enabled;
+    }
+
     public event System.Action<GameState> OnGameStateChanged;
     public event System.Action OnDayBriefingStarted;
     public event System.Action OnOrderSelectionStarted;

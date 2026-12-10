@@ -302,11 +302,11 @@ Definition of Done:
 Player always sees current Level/XP bar and active streak while driving/scrolling without per-frame string allocations; phone lobby clearly warns when the player is in debt or short of today's bills and shows exact remaining Overtime deliveries.
 
 **Checklist:**
-- [ ] Create `RunProgressionHUD` subscribing to `RunProgressionManager.OnXpChanged` and `ReelsManager.OnStreakChanged` (only updates `TMP_Text` when integer values change)
-- [ ] Add Level-Up & Streak juice animations (bar fill tween, streak multiplier pop `x1.5!`)
-- [ ] Update `WalletManager` display widgets (`DriverProfileWidget`, `ShiftPanelUI`) to format negative debt balances cleanly in red (e.g. `-€12.50 (DEBT)`)
-- [ ] Show a clear warning badge on `ShiftPanelUI` when `WalletBalance < DailyBills` (`Bankruptcy Risk! Earn €XX more`)
-- [ ] Display remaining Overtime deliveries (`OT: 1/2`) on `ShiftPanelUI` once `DailyQuota` is met
+- [x] Create `RunProgressionHUD` subscribing to `RunProgressionManager.OnXpChanged` and `ReelsManager.OnStreakChanged` (only updates `TMP_Text` when integer values change)
+- [x] Add Level-Up & Streak juice animations (bar fill tween, streak multiplier pop `x1.5!`)
+- [x] Update `WalletManager` display widgets (`DriverProfileWidget`, `ShiftPanelUI`) to format negative debt balances cleanly in red (e.g. `-€12.50`)
+- [x] Show a clear warning badge on `ShiftPanelUI` when `WalletBalance < DailyBills` (`Bankruptcy Risk! Earn €XX more`)
+- [x] Display remaining Overtime deliveries (`OT: 1/2`) on `ShiftPanelUI` once `DailyQuota` is met
 
 ---
 

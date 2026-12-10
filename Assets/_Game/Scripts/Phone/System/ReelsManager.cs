@@ -22,6 +22,9 @@ public class ReelsManager : MonoBehaviour
     [Tooltip("XP multipliers indexed by consecutive uninterrupted reels (0 = base, 1 = 1st uninterrupted reel, etc.).")]
     [SerializeField] private float[] streakMultipliers = { 1.0f, 1.25f, 1.5f, 2.0f };
 
+    [Tooltip("Grace period (seconds) after releasing Space before the Doomscroll Streak resets, giving the player a brief glance at the road.")]
+    [SerializeField, Min(0f)] private float streakReleaseGraceSeconds = 0.5f;
+
     public float DefaultReelDuration => reelDuration;
     public float NormalizedReelProgress => playbackTracker != null ? playbackTracker.NormalizedProgress : 0f;
     public bool IsPlaybackActive => isActive;
@@ -70,6 +73,8 @@ public class ReelsManager : MonoBehaviour
     private bool isActive;
     private bool isPaused;
     private bool subscribedToMedia;
+    private float streakGraceTimer;
+    private bool pendingStreakBreak;
 
     private void Awake()
     {
@@ -198,6 +203,10 @@ public class ReelsManager : MonoBehaviour
 
         if (active)
         {
+            // Player raised the phone again within the road-glance grace window -> preserve streak & reel!
+            pendingStreakBreak = false;
+            streakGraceTimer = 0f;
+
             if (isSwiping)
                 return;
 
@@ -216,8 +225,19 @@ public class ReelsManager : MonoBehaviour
         else
         {
             float previousProgress = playbackTracker.NormalizedProgress;
-            playbackTracker.Pause();
-            ResetStreakWithNotification();
+
+            if (streakReleaseGraceSeconds > 0f)
+            {
+                // Hold streak & uninterrupted flag briefly so the player can glance at the road (~0.5s)
+                playbackTracker.Pause(markInterrupted: false);
+                pendingStreakBreak = true;
+                streakGraceTimer = streakReleaseGraceSeconds;
+            }
+            else
+            {
+                playbackTracker.Pause(markInterrupted: true);
+                ResetStreakWithNotification();
+            }
 
             if (!Mathf.Approximately(previousProgress, playbackTracker.NormalizedProgress))
             {
@@ -251,6 +271,8 @@ public class ReelsManager : MonoBehaviour
         isSwiping = false;
         isActive = false;
         isPaused = false;
+        pendingStreakBreak = false;
+        streakGraceTimer = 0f;
 
         playbackTracker.ResetSession();
         ResetStreakWithNotification();
@@ -269,7 +291,25 @@ public class ReelsManager : MonoBehaviour
 
     private void Update()
     {
-        if (isPaused || !isActive || isSwiping)
+        if (isPaused)
+            return;
+
+        // Tick the road-glance grace timer while the phone is lowered
+        if (!isActive && pendingStreakBreak)
+        {
+            streakGraceTimer -= Time.deltaTime;
+            if (streakGraceTimer <= 0f)
+            {
+                pendingStreakBreak = false;
+                streakGraceTimer = 0f;
+                EnsureTrackers();
+                playbackTracker.MarkInterrupted();
+                ResetStreakWithNotification();
+            }
+            return;
+        }
+
+        if (!isActive || isSwiping)
             return;
 
         EnsureTrackers();

@@ -25,6 +25,9 @@ public class ObstacleSpawner : MonoBehaviour
     [FormerlySerializedAs("spawnZ")]
     public float spawnDistanceForward = 160f;
 
+    [Tooltip("Safe clear road distance in meters at the start of a delivery before pre-populated obstacles begin.")]
+    [SerializeField, Min(15f)] private float initialSafeClearance = 65f;
+
     public float laneDistance = 3f;
 
     [Tooltip("Height (Y) at which obstacles appear. Change to negative if they float above the ground.")]
@@ -32,6 +35,7 @@ public class ObstacleSpawner : MonoBehaviour
 
     private readonly List<GameObject> activeObstacles = new List<GameObject>(32);
     private float distanceTraveled;
+    private bool needsInitialPrepopulate;
 
     private void Awake()
     {
@@ -46,14 +50,38 @@ public class ObstacleSpawner : MonoBehaviour
         }
     }
 
+    private void Start()
+    {
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.OnDeliveryStarted += HandleDeliveryStarted;
+        }
+    }
+
     private void OnDestroy()
     {
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.OnDeliveryStarted -= HandleDeliveryStarted;
+        }
+
         if (Instance == this) Instance = null;
+    }
+
+    private void HandleDeliveryStarted()
+    {
+        needsInitialPrepopulate = true;
     }
 
     private void Update()
     {
         if (GameManager.Instance != null && GameManager.Instance.CurrentState != GameState.DeliveryActive) return;
+
+        if (needsInitialPrepopulate)
+        {
+            needsInitialPrepopulate = false;
+            PrepopulateInitialObstacles();
+        }
 
         float currentSpeed = WorldSpeedController.Instance != null ? WorldSpeedController.Instance.CurrentSpeed : 0f;
         distanceTraveled += currentSpeed * Time.deltaTime;
@@ -62,9 +90,23 @@ public class ObstacleSpawner : MonoBehaviour
         {
             if (!IsNearIntersection(spawnDistanceForward))
             {
-                SpawnSophisticatedObstacle();
+                SpawnSophisticatedObstacle(spawnDistanceForward);
             }
             distanceTraveled = 0f;
+        }
+    }
+
+    private void PrepopulateInitialObstacles()
+    {
+        if (spawnInterval <= 0.1f || initialSafeClearance >= spawnDistanceForward) return;
+
+        float step = Mathf.Max(spawnInterval, 1f);
+        for (float z = initialSafeClearance; z < spawnDistanceForward; z += step)
+        {
+            if (!IsNearIntersection(z))
+            {
+                SpawnSophisticatedObstacle(z);
+            }
         }
     }
 
@@ -142,7 +184,7 @@ public class ObstacleSpawner : MonoBehaviour
         Instance.distanceTraveled = 0f;
     }
 
-    private void SpawnSophisticatedObstacle()
+    private void SpawnSophisticatedObstacle(float targetZ)
     {
         PruneNullObstacles();
 
@@ -151,13 +193,13 @@ public class ObstacleSpawner : MonoBehaviour
         if (roll < carChance)
         {
             if (carPrefabs == null || carPrefabs.Length == 0) return;
-            SpawnSingle(carPrefabs, Random.Range(0, 3), ObstacleType.Car);
+            SpawnSingle(carPrefabs, Random.Range(0, 3), ObstacleType.Car, targetZ);
         }
         else if (roll < carChance + edgeChance)
         {
             if (edgeObstacles == null || edgeObstacles.Length == 0) return;
             int lane = Random.value > 0.5f ? 0 : 2;
-            SpawnSingle(edgeObstacles, lane, ObstacleType.Edge);
+            SpawnSingle(edgeObstacles, lane, ObstacleType.Edge, targetZ);
         }
         else
         {
@@ -171,18 +213,18 @@ public class ObstacleSpawner : MonoBehaviour
                 {
                     if (i != safeLane)
                     {
-                        SpawnSingle(barricadePrefabs, i, ObstacleType.Barricade);
+                        SpawnSingle(barricadePrefabs, i, ObstacleType.Barricade, targetZ);
                     }
                 }
             }
             else
             {
-                SpawnSingle(barricadePrefabs, Random.Range(0, 3), ObstacleType.Barricade);
+                SpawnSingle(barricadePrefabs, Random.Range(0, 3), ObstacleType.Barricade, targetZ);
             }
         }
     }
 
-    private void SpawnSingle(GameObject[] array, int lane, ObstacleType type)
+    private void SpawnSingle(GameObject[] array, int lane, ObstacleType type, float targetZ)
     {
         GameObject prefabToSpawn = array[Random.Range(0, array.Length)];
         if (prefabToSpawn == null)
@@ -191,7 +233,7 @@ public class ObstacleSpawner : MonoBehaviour
             return;
         }
 
-        Vector3 spawnPos = new Vector3((lane - 1) * laneDistance, spawnYOffset, spawnDistanceForward);
+        Vector3 spawnPos = new Vector3((lane - 1) * laneDistance, spawnYOffset, targetZ);
         GameObject obstacle = Instantiate(prefabToSpawn, spawnPos, Quaternion.identity);
 
         if (!obstacle.TryGetComponent<WorldMover>(out _))

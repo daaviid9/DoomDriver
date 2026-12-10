@@ -7870,6 +7870,7 @@ RectTransform:
   - {fileID: 1676399311}
   - {fileID: 817205950}
   - {fileID: 1106609589}
+  - {fileID: 1622787911}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
@@ -7934,6 +7935,9 @@ MonoBehaviour:
   reelsManager: {fileID: 2114611482}
   fillImage: {fileID: 253306872}
   progressSlider: {fileID: 1363874389}
+  tierBadgeText: {fileID: 0}
+  standardFillColor: {r: 0.2, g: 0.83, b: 0.6, a: 1}
+  boostedFillColor: {r: 0.98, g: 0.75, b: 0.14, a: 1}
   visualRoot: {fileID: 397123841}
   showOnlyDuringDelivery: 1
   showOnlyWhileScrolling: 1
@@ -8123,6 +8127,7 @@ MonoBehaviour:
   reelsManager: {fileID: 2114611482}
   popupText: {fileID: 2112954208}
   textFormat: x{0:0.##}
+  showXpOnCompletion: 1
   popInDuration: 0.14
   holdDuration: 0.45
   fadeOutDuration: 0.25
@@ -14175,6 +14180,51 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
+--- !u!1001 &1622787910
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 505675118}
+    m_Modifications:
+    - target: {fileID: 1000000000000000010, guid: c3d4e5f6a7b84901923456789012cd10, type: 3}
+      propertyPath: m_Name
+      value: RunProgressionHUD
+      objectReference: {fileID: 0}
+    - target: {fileID: 1000000000000000081, guid: c3d4e5f6a7b84901923456789012cd10, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 150
+      objectReference: {fileID: 0}
+    - target: {fileID: 1000000000000000081, guid: c3d4e5f6a7b84901923456789012cd10, type: 3}
+      propertyPath: m_AnchoredPosition.x
+      value: 220
+      objectReference: {fileID: 0}
+    - target: {fileID: 1000000000000000081, guid: c3d4e5f6a7b84901923456789012cd10, type: 3}
+      propertyPath: m_AnchoredPosition.y
+      value: -74
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: c3d4e5f6a7b84901923456789012cd10, type: 3}
+--- !u!224 &1622787911 stripped
+RectTransform:
+  m_CorrespondingSourceObject: {fileID: 1000000000000000011, guid: c3d4e5f6a7b84901923456789012cd10, type: 3}
+  m_PrefabInstance: {fileID: 1622787910}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1622787912 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 1000000000000000012, guid: c3d4e5f6a7b84901923456789012cd10, type: 3}
+  m_PrefabInstance: {fileID: 1622787910}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c3d4e5f6a7b84901923456789012cd01, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.UI.RunProgressionHUD
 --- !u!1 &1650050933
 GameObject:
   m_ObjectHideFlags: 0
@@ -15915,6 +15965,7 @@ MonoBehaviour:
   runGameOverPanel: {fileID: 0}
   pausePanel: {fileID: 542524426}
   deliveryTimer: {fileID: 1592792426}
+  runProgressionHud: {fileID: 1622787912}
   scoreText: {fileID: 1513522324}
   highscoreText: {fileID: 1883192624}
 --- !u!4 &2057425606
@@ -16747,12 +16798,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ReelsManager
   mediaPlayer: {fileID: 2114611485}
   reelDuration: 5
+  baseXpPerSecond: 10
+  seriesCompletionBonusRatio: 0.5
   interruptionGraceThreshold: 0.4
   streakMultipliers:
   - 1
   - 1.25
   - 1.5
   - 2
+  streakReleaseGraceSeconds: 0.5
 --- !u!82 &2114611484
 AudioSource:
   m_ObjectHideFlags: 0
@@ -16766,7 +16820,7 @@ AudioSource:
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 0}
   m_PlayOnAwake: 1
-  m_Volume: 0.187
+  m_Volume: 0.25
   m_Pitch: 1
   Loop: 0
   Mute: 0
@@ -16868,6 +16922,8 @@ MonoBehaviour:
   textureA: {fileID: 8400000, guid: c2ae4d6a757f841dd82dca2c2a17eb6c, type: 2}
   textureB: {fileID: 8400000, guid: a121981b19b1a4a4cb36fe1be31600cb, type: 2}
   screenMaterial: {fileID: 2100000, guid: 017a6494a230b02479a30169fe2e1cf1, type: 2}
+  reelCatalog: {fileID: 11400000, guid: 76d2867239dfbba47bad0dbbc3c5837f, type: 2}
+  seriesContinuationChance: 0.7
   reelClips:
   - {fileID: 32900000, guid: a70b494f6131c436d843ad0572147c86, type: 3}
   - {fileID: 32900000, guid: 5394c52784b9548bc9900b69db40a325, type: 3}
@@ -16906,6 +16962,7 @@ MonoBehaviour:
   - {fileID: 8300000, guid: b57e0d3aa6d838e44a3cfe513c9a8dae, type: 3}
   - {fileID: 8300000, guid: 3e08262274c604a439a5a0c2f718b794, type: 3}
   - {fileID: 8300000, guid: b57e0d3aa6d838e44a3cfe513c9a8dae, type: 3}
+  reelVolume: 0.25
 --- !u!1 &2127920820
 GameObject:
   m_ObjectHideFlags: 0
