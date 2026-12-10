@@ -79,6 +79,9 @@ namespace DoomDriver.Phone
             if (reelsManager == null)
                 reelsManager = GetComponent<ReelsManager>();
 
+            if (playerA != null) playerA.playOnAwake = false;
+            if (playerB != null) playerB.playOnAwake = false;
+
             RebuildCatalogCache();
         }
 
@@ -180,6 +183,11 @@ namespace DoomDriver.Phone
             reelsManager.OnReelCompleted += HandleReelCompleted;
             reelsManager.OnSessionReset += ResetMedia;
             subscribed = true;
+
+            isActive = reelsManager.IsPlaybackActive;
+            isPaused = reelsManager.IsPaused;
+            if (isPaused)
+                PauseActivePlayback();
         }
 
         private void Unsubscribe()
@@ -214,6 +222,9 @@ namespace DoomDriver.Phone
         {
             isPaused = paused;
 
+            if (reelsAudioSource != null)
+                reelsAudioSource.mute = isPaused;
+
             if (isPaused)
             {
                 PauseActivePlayback();
@@ -235,7 +246,7 @@ namespace DoomDriver.Phone
 
         private void HandleClipStartRequested()
         {
-            if (!HasClips)
+            if (!HasClips || isPaused)
                 return;
 
             StartFreshClip(CurrentPlayer, CurrentTexture);
@@ -284,6 +295,7 @@ namespace DoomDriver.Phone
 
             if (reelsAudioSource != null)
             {
+                reelsAudioSource.mute = false;
                 reelsAudioSource.Stop();
                 reelsAudioSource.clip = null;
             }
@@ -353,16 +365,41 @@ namespace DoomDriver.Phone
         private void ConfigurePlayerClip(VideoPlayer targetPlayer, RenderTexture targetTex, VideoClip clip, bool enableEmbeddedAudio)
         {
             targetPlayer.Stop();
+            targetPlayer.playOnAwake = false;
             targetPlayer.clip = clip;
             targetPlayer.targetTexture = targetTex;
             targetPlayer.isLooping = true;
             targetPlayer.playbackSpeed = currentPlaybackSpeed;
-            targetPlayer.audioOutputMode = VideoAudioOutputMode.Direct;
-            if (targetPlayer.audioTrackCount > 0)
+
+            if (enableEmbeddedAudio && reelsAudioSource != null)
             {
-                targetPlayer.EnableAudioTrack(0, enableEmbeddedAudio);
-                targetPlayer.SetDirectAudioMute(0, !enableEmbeddedAudio);
-                targetPlayer.SetDirectAudioVolume(0, reelVolume);
+                if (reelsAudioSource.clip != null)
+                {
+                    reelsAudioSource.Stop();
+                    reelsAudioSource.clip = null;
+                }
+                reelsAudioSource.volume = reelVolume;
+                targetPlayer.audioOutputMode = VideoAudioOutputMode.AudioSource;
+                targetPlayer.EnableAudioTrack(0, true);
+                targetPlayer.SetTargetAudioSource(0, reelsAudioSource);
+            }
+            else if (enableEmbeddedAudio)
+            {
+                targetPlayer.audioOutputMode = VideoAudioOutputMode.Direct;
+                if (targetPlayer.audioTrackCount > 0)
+                {
+                    targetPlayer.EnableAudioTrack(0, true);
+                    targetPlayer.SetDirectAudioMute(0, false);
+                    targetPlayer.SetDirectAudioVolume(0, reelVolume);
+                }
+            }
+            else
+            {
+                targetPlayer.audioOutputMode = VideoAudioOutputMode.None;
+                if (targetPlayer.audioTrackCount > 0)
+                {
+                    targetPlayer.EnableAudioTrack(0, false);
+                }
             }
         }
 
@@ -408,14 +445,13 @@ namespace DoomDriver.Phone
 
         private void PauseActivePlayback()
         {
-            VideoPlayer current = CurrentPlayer;
-            if (current != null && current.isPlaying)
-                current.Pause();
+            if (playerA != null)
+                playerA.Pause();
 
-            if (swipingTargetPlayer != null && swipingTargetPlayer.isPlaying)
-                swipingTargetPlayer.Pause();
+            if (playerB != null)
+                playerB.Pause();
 
-            if (reelsAudioSource != null && reelsAudioSource.isPlaying)
+            if (reelsAudioSource != null && reelsAudioSource.clip != null && reelsAudioSource.isPlaying)
                 reelsAudioSource.Pause();
         }
 
@@ -436,9 +472,12 @@ namespace DoomDriver.Phone
 
             if (targetAudio == null)
             {
-                if (reelsAudioSource.isPlaying)
-                    reelsAudioSource.Stop();
-                reelsAudioSource.clip = null;
+                if (reelsAudioSource.clip != null)
+                {
+                    if (reelsAudioSource.isPlaying)
+                        reelsAudioSource.Stop();
+                    reelsAudioSource.clip = null;
+                }
                 return;
             }
 
