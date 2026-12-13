@@ -33,9 +33,15 @@ public class ObstacleSpawner : MonoBehaviour
     [Tooltip("Height (Y) at which obstacles appear. Change to negative if they float above the ground.")]
     public float spawnYOffset = 0f;
 
-    private readonly List<GameObject> activeObstacles = new List<GameObject>(32);
+    private const float FallbackLateralHalfExtent = 1f;
+
+    private readonly List<ObstacleData> activeObstacles = new List<ObstacleData>(32);
+    private int nextSpawnGroupId = 1;
     private float distanceTraveled;
     private bool needsInitialPrepopulate;
+
+    /// <summary>Tracked live obstacles (entries may be destroyed; null-check before use).</summary>
+    public IReadOnlyList<ObstacleData> ActiveObstacles => activeObstacles;
 
     private void Awake()
     {
@@ -148,7 +154,7 @@ public class ObstacleSpawner : MonoBehaviour
         var obstacles = Instance.activeObstacles;
         for (int i = obstacles.Count - 1; i >= 0; i--)
         {
-            GameObject obs = obstacles[i];
+            ObstacleData obs = obstacles[i];
             if (obs == null)
             {
                 obstacles.RemoveAt(i);
@@ -159,7 +165,7 @@ public class ObstacleSpawner : MonoBehaviour
             if (z >= minZ && z <= maxZ)
             {
                 obstacles.RemoveAt(i);
-                Destroy(obs);
+                Destroy(obs.gameObject);
             }
         }
     }
@@ -176,7 +182,7 @@ public class ObstacleSpawner : MonoBehaviour
         {
             if (obstacles[i] != null)
             {
-                Destroy(obstacles[i]);
+                Destroy(obstacles[i].gameObject);
             }
         }
 
@@ -189,17 +195,18 @@ public class ObstacleSpawner : MonoBehaviour
         PruneNullObstacles();
 
         float roll = Random.Range(0f, 100f);
+        int groupId = nextSpawnGroupId++;
 
         if (roll < carChance)
         {
             if (carPrefabs == null || carPrefabs.Length == 0) return;
-            SpawnSingle(carPrefabs, Random.Range(0, 3), ObstacleType.Car, targetZ);
+            SpawnSingle(carPrefabs, Random.Range(0, 3), ObstacleType.Car, targetZ, groupId);
         }
         else if (roll < carChance + edgeChance)
         {
             if (edgeObstacles == null || edgeObstacles.Length == 0) return;
             int lane = Random.value > 0.5f ? 0 : 2;
-            SpawnSingle(edgeObstacles, lane, ObstacleType.Edge, targetZ);
+            SpawnSingle(edgeObstacles, lane, ObstacleType.Edge, targetZ, groupId);
         }
         else
         {
@@ -213,18 +220,18 @@ public class ObstacleSpawner : MonoBehaviour
                 {
                     if (i != safeLane)
                     {
-                        SpawnSingle(barricadePrefabs, i, ObstacleType.Barricade, targetZ);
+                        SpawnSingle(barricadePrefabs, i, ObstacleType.Barricade, targetZ, groupId);
                     }
                 }
             }
             else
             {
-                SpawnSingle(barricadePrefabs, Random.Range(0, 3), ObstacleType.Barricade, targetZ);
+                SpawnSingle(barricadePrefabs, Random.Range(0, 3), ObstacleType.Barricade, targetZ, groupId);
             }
         }
     }
 
-    private void SpawnSingle(GameObject[] array, int lane, ObstacleType type, float targetZ)
+    private void SpawnSingle(GameObject[] array, int lane, ObstacleType type, float targetZ, int groupId)
     {
         GameObject prefabToSpawn = array[Random.Range(0, array.Length)];
         if (prefabToSpawn == null)
@@ -248,11 +255,30 @@ public class ObstacleSpawner : MonoBehaviour
 
         data.obstacleType = type;
         data.damageAmount = GetDefaultDamage(type);
+        data.SetSpawnInfo(groupId, MeasureLateralHalfExtent(obstacle));
 
         ConfigureObstacleAudio(obstacle, data);
 
         obstacle.tag = "Obstacle";
-        activeObstacles.Add(obstacle);
+        activeObstacles.Add(data);
+    }
+
+    /// <summary>
+    /// Half-width (X) of the root hit colliders, the same ones VehicleCollisionHandler reacts to.
+    /// Measured once at spawn so per-frame systems (near-miss) never query components.
+    /// </summary>
+    private static float MeasureLateralHalfExtent(GameObject obstacle)
+    {
+        Collider[] colliders = obstacle.GetComponents<Collider>();
+        if (colliders.Length == 0) return FallbackLateralHalfExtent;
+
+        Bounds bounds = colliders[0].bounds;
+        for (int i = 1; i < colliders.Length; i++)
+        {
+            bounds.Encapsulate(colliders[i].bounds);
+        }
+
+        return bounds.extents.x > 0.01f ? bounds.extents.x : FallbackLateralHalfExtent;
     }
 
     private static int GetDefaultDamage(ObstacleType type)
