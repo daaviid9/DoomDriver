@@ -6,9 +6,9 @@ namespace DoomDriver.NearMiss
 {
     /// <summary>
     /// Lives on the player vehicle. Watches ObstacleSpawner's tracked obstacles and detects near-misses
-    /// using NearMissRules: an obstacle must first become a real threat (on the player's line inside the
-    /// reaction window), the player must leave that line late, and the obstacle must then pass with a
-    /// tight, non-overlapping side gap at speed.
+    /// with NearMissRules. Everything is judged at BUMPER CONTACT: the moment the front of the player's
+    /// car reaches the rear of the obstacle (interpolated between frames). At that moment the obstacle
+    /// must have been a threat, the dodge must have been late, the side gap tight and the speed high enough.
     /// Detection only: no scoring, money, UI or VFX. Adds no colliders to obstacles.
     /// </summary>
     public class NearMissDetector : MonoBehaviour
@@ -26,16 +26,29 @@ namespace DoomDriver.NearMiss
         [Tooltip("Defaults to ObstacleSpawner.Instance.")]
         [SerializeField] private ObstacleSpawner obstacleSpawner;
 
-        [Tooltip("Logs every evaluated threat with its side gap. Enable in a development build to tune NearMissConfig.")]
+        [Tooltip("Logs every evaluated threat with its contact gap and the reason it did / did not count. Enable in a development build to tune NearMissConfig.")]
         [SerializeField] private bool logEvaluations;
 
-        // Obstacle instance id -> Time.time of the last frame it was a threat.
-        private readonly Dictionary<int, float> lastThreatTimes = new Dictionary<int, float>(16);
+        /// <summary>Per threatened obstacle: last threat moment and the previous frame's sample for interpolation.</summary>
+        private struct ThreatState
+        {
+            public float LastThreatTime;
+            public float PreviousBumperGap;
+            public float PreviousLateralGap;
+            public float PreviousTime;
+        }
+
+        private readonly Dictionary<int, ThreatState> threats = new Dictionary<int, ThreatState>(16);
         private readonly List<int> staleThreatIds = new List<int>(8);
         private NearMissDetectionSettings settings;
         private int lastAwardedGroupId = NoGroup;
 
-        /// <summary>Fired once per dodged threat (or obstacle group) that passed with a tight gap.</summary>
+        // Player body measured from the collider's local size, so body roll / tilt never changes it.
+        private Vector3 bodyCenterOffset;
+        private float bodyHalfWidth;
+        private float bodyHalfLength;
+
+        /// <summary>Fired once per dodged threat (or obstacle group) that met the near-miss rules at contact.</summary>
         public event Action<NearMissTier, ObstacleType> OnNearMissDetected;
 
         private void Awake()
@@ -51,6 +64,7 @@ namespace DoomDriver.NearMiss
             }
 
             settings = config.ToDetectionSettings();
+            MeasureBody();
         }
 
         private void Start()
@@ -71,9 +85,29 @@ namespace DoomDriver.NearMiss
             }
         }
 
+        private void MeasureBody()
+        {
+            Transform body = bodyCollider.transform;
+            Vector3 scale = body.lossyScale;
+
+            if (bodyCollider is BoxCollider box)
+            {
+                bodyCenterOffset = Vector3.Scale(box.center, scale);
+                bodyHalfWidth = Mathf.Abs(box.size.x * scale.x) * 0.5f;
+                bodyHalfLength = Mathf.Abs(box.size.z * scale.z) * 0.5f;
+                return;
+            }
+
+            // shortcut: non-box bodies use their world bounds at Awake (car is upright then); switch to a BoxCollider for roll-proof widths.
+            Bounds bounds = bodyCollider.bounds;
+            bodyCenterOffset = bounds.center - body.position;
+            bodyHalfWidth = bounds.extents.x;
+            bodyHalfLength = bounds.extents.z;
+        }
+
         private void ResetState()
         {
-            lastThreatTimes.Clear();
+            threats.Clear();
             lastAwardedGroupId = NoGroup;
         }
 
@@ -90,7 +124,10 @@ namespace DoomDriver.NearMiss
             }
 
             float speed = WorldSpeedController.Instance != null ? WorldSpeedController.Instance.CurrentSpeed : 0f;
-            Bounds body = bodyCollider.bounds;
+            Vector3 bodyPosition = bodyCollider.transform.position;
+            float playerX = bodyPosition.x + bodyCenterOffset.x;
+            float playerFrontZ = bodyPosition.z + bodyCenterOffset.z + bodyHalfLength;
+            float now = Time.time;
             IReadOnlyList<ObstacleData> obstacles = obstacleSpawner.ActiveObstacles;
 
             for (int i = 0; i < obstacles.Count; i++)
@@ -98,42 +135,51 @@ namespace DoomDriver.NearMiss
                 ObstacleData obstacle = obstacles[i];
                 if (obstacle == null || obstacle.obstacleType == ObstacleType.Edge) continue;
 
-                TrackObstacle(obstacle, body, speed);
+                TrackObstacle(obstacle, playerX, playerFrontZ, speed, now);
             }
 
-            PruneStaleThreats();
+            PruneStaleThreats(now);
         }
 
-        private void TrackObstacle(ObstacleData obstacle, Bounds body, float speed)
+        private void TrackObstacle(ObstacleData obstacle, float playerX, float playerFrontZ, float speed, float now)
         {
             Vector3 center = obstacle.ColliderCenter;
-            float distanceAhead = center.z - body.center.z;
-            float gap = NearMissRules.LateralGap(body.center.x, body.extents.x, center.x, obstacle.LateralHalfExtent);
+            float bumperGap = NearMissRules.BumperGap(playerFrontZ, center.z - obstacle.LongitudinalHalfExtent);
+            float lateralGap = NearMissRules.LateralGap(playerX, bodyHalfWidth, center.x, obstacle.LateralHalfExtent);
             int id = obstacle.GetInstanceID();
+            bool isTracked = threats.TryGetValue(id, out ThreatState state);
 
-            if (distanceAhead > 0f)
+            if (bumperGap > 0f)
             {
-                if (NearMissRules.IsThreat(distanceAhead, speed, settings.ThreatWindowSeconds, gap))
-                {
-                    lastThreatTimes[id] = Time.time;
-                }
+                bool isThreat = NearMissRules.IsThreat(bumperGap, speed, settings.ThreatWindowSeconds, lateralGap);
+                if (!isThreat && !isTracked) return;
+
+                if (isThreat) state.LastThreatTime = now;
+                state.PreviousBumperGap = bumperGap;
+                state.PreviousLateralGap = lateralGap;
+                state.PreviousTime = now;
+                threats[id] = state;
                 return;
             }
 
-            // Passed: only obstacles that were a threat are evaluated, and each only once.
-            if (!lastThreatTimes.TryGetValue(id, out float lastThreatTime)) return;
-            lastThreatTimes.Remove(id);
+            // Bumper contact happened between the previous and this frame: judge it exactly once.
+            if (!isTracked) return;
+            threats.Remove(id);
 
-            EvaluatePass(obstacle, Time.time - lastThreatTime, gap, speed);
+            float t = NearMissRules.ContactFraction(state.PreviousBumperGap, bumperGap);
+            float contactGap = NearMissRules.Interpolate(state.PreviousLateralGap, lateralGap, t);
+            float contactTime = NearMissRules.Interpolate(state.PreviousTime, now, t);
+            EvaluateContact(obstacle, contactTime - state.LastThreatTime, contactGap, speed);
         }
 
-        private void EvaluatePass(ObstacleData obstacle, float secondsSinceThreat, float gap, float speed)
+        private void EvaluateContact(ObstacleData obstacle, float secondsSinceThreat, float contactGap, float speed)
         {
-            NearMissTier tier = NearMissRules.EvaluatePass(settings, secondsSinceThreat, gap, speed);
+            NearMissTier tier = NearMissRules.EvaluatePass(settings, secondsSinceThreat, contactGap, speed);
 
             if (logEvaluations)
             {
-                Debug.Log($"[NearMissDetector] Passed threat {obstacle.obstacleType} gap={gap:F2}m sinceThreat={secondsSinceThreat:F2}s speed={speed:F1}m/s -> {tier}", this);
+                Debug.Log($"[NearMissDetector] {obstacle.obstacleType} contact gap={contactGap:F2}m (close<={settings.CloseGap:F2}, razor<={settings.RazorGap:F2}) " +
+                          $"dodge={secondsSinceThreat:F2}s before contact (max {settings.LateDodgeSeconds:F2}) speed={speed:F1}m/s (min {settings.MinSpeed:F1}) -> {tier}", this);
             }
 
             if (tier == NearMissTier.None) return;
@@ -145,18 +191,18 @@ namespace DoomDriver.NearMiss
             OnNearMissDetected?.Invoke(tier, obstacle.obstacleType);
         }
 
-        /// <summary>Drops threats whose obstacle was destroyed (hit or despawned) and never passed.</summary>
-        private void PruneStaleThreats()
+        /// <summary>Drops tracked threats whose obstacle was destroyed (hit or despawned) before contact.</summary>
+        private void PruneStaleThreats(float now)
         {
-            float staleBefore = Time.time - (settings.ThreatWindowSeconds + settings.LateDodgeSeconds) * 2f;
-            foreach (KeyValuePair<int, float> entry in lastThreatTimes)
+            float staleBefore = now - (settings.ThreatWindowSeconds + settings.LateDodgeSeconds) * 2f;
+            foreach (KeyValuePair<int, ThreatState> entry in threats)
             {
-                if (entry.Value < staleBefore) staleThreatIds.Add(entry.Key);
+                if (entry.Value.PreviousTime < staleBefore) staleThreatIds.Add(entry.Key);
             }
 
             for (int i = 0; i < staleThreatIds.Count; i++)
             {
-                lastThreatTimes.Remove(staleThreatIds[i]);
+                threats.Remove(staleThreatIds[i]);
             }
             staleThreatIds.Clear();
         }

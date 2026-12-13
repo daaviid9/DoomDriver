@@ -256,7 +256,7 @@ public class ObstacleSpawner : MonoBehaviour
         data.obstacleType = type;
         data.damageAmount = GetDefaultDamage(type);
         Bounds hitBounds = MeasureHitBounds(obstacle);
-        data.SetSpawnInfo(groupId, hitBounds.extents.x, hitBounds.center - obstacle.transform.position);
+        data.SetSpawnInfo(groupId, hitBounds.extents, hitBounds.center - obstacle.transform.position);
 
         ConfigureObstacleAudio(obstacle, data);
 

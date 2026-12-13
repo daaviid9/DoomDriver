@@ -33,27 +33,48 @@ public class NearMissRulesTests
     [Test]
     public void IsThreat_OverlappingObstacleInsideReactionWindow_ReturnsTrue()
     {
-        Assert.IsTrue(NearMissRules.IsThreat(distanceAhead: 10f, forwardSpeed: 12f, ThreatWindow, lateralGap: -0.5f));
+        Assert.IsTrue(NearMissRules.IsThreat(bumperGap: 10f, forwardSpeed: 12f, ThreatWindow, lateralGap: -0.5f));
     }
 
     [Test]
     public void IsThreat_OverlappingObstacleBeyondReactionWindow_ReturnsFalse()
     {
         // 12 m/s * 1.2 s = 14.4 m window.
-        Assert.IsFalse(NearMissRules.IsThreat(distanceAhead: 20f, forwardSpeed: 12f, ThreatWindow, lateralGap: -0.5f));
+        Assert.IsFalse(NearMissRules.IsThreat(bumperGap: 20f, forwardSpeed: 12f, ThreatWindow, lateralGap: -0.5f));
     }
 
     [Test]
     public void IsThreat_ObstacleInOtherLane_ReturnsFalse()
     {
-        Assert.IsFalse(NearMissRules.IsThreat(distanceAhead: 10f, forwardSpeed: 12f, ThreatWindow, lateralGap: 0.1f));
+        Assert.IsFalse(NearMissRules.IsThreat(bumperGap: 10f, forwardSpeed: 12f, ThreatWindow, lateralGap: 0.1f));
     }
 
     [Test]
     public void IsThreat_ObstacleBehindOrStopped_ReturnsFalse()
     {
-        Assert.IsFalse(NearMissRules.IsThreat(distanceAhead: -1f, forwardSpeed: 12f, ThreatWindow, lateralGap: -0.5f));
-        Assert.IsFalse(NearMissRules.IsThreat(distanceAhead: 5f, forwardSpeed: 0f, ThreatWindow, lateralGap: -0.5f));
+        Assert.IsFalse(NearMissRules.IsThreat(bumperGap: -1f, forwardSpeed: 12f, ThreatWindow, lateralGap: -0.5f));
+        Assert.IsFalse(NearMissRules.IsThreat(bumperGap: 5f, forwardSpeed: 0f, ThreatWindow, lateralGap: -0.5f));
+    }
+
+    [Test]
+    public void BumperGap_IsObstacleRearMinusPlayerFront()
+    {
+        Assert.AreEqual(3f, NearMissRules.BumperGap(playerFrontZ: 2f, obstacleRearZ: 5f), 0.0001f);
+        Assert.AreEqual(-1f, NearMissRules.BumperGap(playerFrontZ: 2f, obstacleRearZ: 1f), 0.0001f);
+    }
+
+    [Test]
+    public void ContactFraction_InterpolatesWhereBumperGapCrossedZero()
+    {
+        Assert.AreEqual(0.25f, NearMissRules.ContactFraction(previousBumperGap: 0.1f, bumperGap: -0.3f), 0.0001f);
+        Assert.AreEqual(0f, NearMissRules.ContactFraction(previousBumperGap: -0.2f, bumperGap: -0.5f), 0.0001f);
+        Assert.AreEqual(1f, NearMissRules.ContactFraction(previousBumperGap: 0.4f, bumperGap: 0f), 0.0001f);
+    }
+
+    [Test]
+    public void Interpolate_BlendsPreviousAndCurrentFrame()
+    {
+        Assert.AreEqual(0.35f, NearMissRules.Interpolate(0.2f, 0.8f, 0.25f), 0.0001f);
     }
 
     private static readonly NearMissDetectionSettings Settings =
