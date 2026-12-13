@@ -1,5 +1,6 @@
 using System;
 using DoomDriver.Economy;
+using DoomDriver.Progression;
 using UnityEngine;
 
 namespace DoomDriver.NearMiss
@@ -8,6 +9,7 @@ namespace DoomDriver.NearMiss
     /// Lives on the player vehicle. Turns NearMissDetector hits into per-delivery rewards via the pure
     /// NearMissScoreKeeper (streaks, timeout, payout cap) and breaks the streak on any collision.
     /// The bonus is only paid out through DeliveryRewardCalculator on a successful delivery.
+    /// Applies the run's near-miss perks (NearMissPerkSource) at delivery start and whenever perks change.
     /// Scoring only: no detection geometry, UI or VFX.
     /// </summary>
     public class NearMissTracker : MonoBehaviour
@@ -21,16 +23,22 @@ namespace DoomDriver.NearMiss
         [SerializeField] private VehicleCollisionHandler collisionHandler;
 
         private NearMissScoreKeeper scoreKeeper;
+        private RunProgressionManager progression;
+        private NearMissPerkModifiers perks = NearMissPerkModifiers.None;
 
         public int NearMissCount => scoreKeeper != null ? scoreKeeper.Count : 0;
         public int CurrentStreak => scoreKeeper != null ? scoreKeeper.Streak : 0;
         public decimal TotalBonus => scoreKeeper != null ? scoreKeeper.TotalBonus : 0m;
+        public NearMissPerkModifiers Perks => perks;
 
         /// <summary>Fired for every registered near-miss (also when the payout cap reduced the bonus to 0).</summary>
         public event Action<NearMissAward, ObstacleType> OnNearMiss;
 
         /// <summary>Fired when a collision ended an active streak.</summary>
         public event Action OnStreakBroken;
+
+        /// <summary>Fired when a collision hit an active streak but a Daredevil shield saved it.</summary>
+        public event Action OnStreakShielded;
 
         private void Awake()
         {
@@ -66,6 +74,15 @@ namespace DoomDriver.NearMiss
             {
                 GameManager.Instance.OnDeliveryStarted += HandleDeliveryStarted;
             }
+
+            progression = RunProgressionManager.Instance;
+            if (progression != null)
+            {
+                progression.OnPerksChanged += RefreshPerks;
+                progression.OnProgressionReset += RefreshPerks;
+            }
+
+            RefreshPerks();
         }
 
         private void OnDestroy()
@@ -74,11 +91,31 @@ namespace DoomDriver.NearMiss
             {
                 GameManager.Instance.OnDeliveryStarted -= HandleDeliveryStarted;
             }
+
+            if (progression != null)
+            {
+                progression.OnPerksChanged -= RefreshPerks;
+                progression.OnProgressionReset -= RefreshPerks;
+            }
         }
 
         private void HandleDeliveryStarted()
         {
-            scoreKeeper?.Reset(CalculateCurrentCap());
+            if (scoreKeeper == null) return;
+
+            RefreshPerks();
+            scoreKeeper.Reset(CalculateCurrentCap());
+        }
+
+        /// <summary>Re-reads the owned perks; a perk drafted mid-delivery applies immediately without losing the streak.</summary>
+        private void RefreshPerks()
+        {
+            if (scoreKeeper == null) return;
+
+            perks = NearMissPerkSource.Read(progression);
+            scoreKeeper.ApplySettings(perks.Apply(config.ToScoringSettings()));
+            scoreKeeper.SetBonusCap(CalculateCurrentCap());
+            scoreKeeper.SetStreakShields(perks.StreakShields);
         }
 
         private decimal CalculateCurrentCap()
@@ -86,7 +123,8 @@ namespace DoomDriver.NearMiss
             DeliveryOrder order = OrderManager.Instance != null ? OrderManager.Instance.SelectedOrder : null;
             float basePayout = order != null ? order.BasePayout : config.FallbackBasePayout;
 
-            return NearMissScoreKeeper.CalculateCap((decimal)basePayout, (decimal)config.BonusCapFraction);
+            decimal capFraction = perks.ApplyToCapFraction((decimal)config.BonusCapFraction);
+            return NearMissScoreKeeper.CalculateCap((decimal)basePayout, capFraction);
         }
 
         private void HandleNearMissDetected(NearMissTier tier, ObstacleType type)
@@ -99,7 +137,15 @@ namespace DoomDriver.NearMiss
 
         private void HandleObstacleHit(ObstacleType type, int damage)
         {
-            if (scoreKeeper != null && scoreKeeper.BreakStreak())
+            if (scoreKeeper == null) return;
+
+            if (scoreKeeper.TryConsumeStreakShield())
+            {
+                OnStreakShielded?.Invoke();
+                return;
+            }
+
+            if (scoreKeeper.BreakStreak())
             {
                 OnStreakBroken?.Invoke();
             }
