@@ -56,13 +56,16 @@ namespace DoomDriver.NearMiss
     /// </summary>
     public sealed class NearMissScoreKeeper
     {
-        private readonly NearMissScoringSettings settings;
+        private NearMissScoringSettings settings;
         private float lastNearMissTime = float.NegativeInfinity;
+        private int streakShields;
+        private int streakShieldsUsed;
 
         public int Count { get; private set; }
         public int Streak { get; private set; }
         public decimal TotalBonus { get; private set; }
         public decimal BonusCap { get; private set; }
+        public int StreakShieldsRemaining => Math.Max(0, streakShields - streakShieldsUsed);
 
         public NearMissScoreKeeper(NearMissScoringSettings settings)
         {
@@ -82,6 +85,36 @@ namespace DoomDriver.NearMiss
             TotalBonus = 0m;
             BonusCap = Math.Max(0m, bonusCap);
             lastNearMissTime = float.NegativeInfinity;
+            streakShieldsUsed = 0;
+        }
+
+        /// <summary>Swaps the tunables (e.g. a perk drafted mid-delivery) and keeps count, streak and earned bonus.</summary>
+        public void ApplySettings(NearMissScoringSettings newSettings)
+        {
+            settings = newSettings;
+        }
+
+        /// <summary>Changes the cap and keeps the earned bonus (a lower cap never takes money back).</summary>
+        public void SetBonusCap(decimal bonusCap)
+        {
+            BonusCap = Math.Max(0m, bonusCap);
+        }
+
+        /// <summary>Collisions per delivery that do not break an active streak. Shields used so far are kept.</summary>
+        public void SetStreakShields(int shieldsPerDelivery)
+        {
+            streakShields = Math.Max(0, shieldsPerDelivery);
+        }
+
+        /// <summary>
+        /// Uses a streak shield if a streak is active and a shield is left. Returns true when the streak was saved;
+        /// a collision without an active streak never spends a shield.
+        /// </summary>
+        public bool TryConsumeStreakShield()
+        {
+            if (Streak == 0 || StreakShieldsRemaining == 0) return false;
+            streakShieldsUsed++;
+            return true;
         }
 
         public NearMissAward Register(NearMissTier tier, float time)

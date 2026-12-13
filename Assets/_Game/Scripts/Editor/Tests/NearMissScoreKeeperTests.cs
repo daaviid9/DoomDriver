@@ -144,4 +144,63 @@ public class NearMissScoreKeeperTests
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             new NearMissScoringSettings(-1m, 2m, 0.25m, 4, 6f));
     }
+    [Test]
+    public void StreakShield_SavesActiveStreakOncePerDelivery()
+    {
+        var keeper = CreateKeeper();
+        keeper.SetStreakShields(1);
+        keeper.Register(NearMissTier.Close, 1f);
+        keeper.Register(NearMissTier.Close, 2f);
+
+        Assert.IsTrue(keeper.TryConsumeStreakShield());
+        Assert.AreEqual(2, keeper.Streak);
+        Assert.IsFalse(keeper.TryConsumeStreakShield());
+        Assert.IsTrue(keeper.BreakStreak());
+        Assert.AreEqual(0, keeper.Streak);
+    }
+
+    [Test]
+    public void StreakShield_IsNotSpentWithoutActiveStreak_AndRefillsOnReset()
+    {
+        var keeper = CreateKeeper();
+        keeper.SetStreakShields(1);
+
+        Assert.IsFalse(keeper.TryConsumeStreakShield());
+        Assert.AreEqual(1, keeper.StreakShieldsRemaining);
+
+        keeper.Register(NearMissTier.Close, 1f);
+        keeper.TryConsumeStreakShield();
+        Assert.AreEqual(0, keeper.StreakShieldsRemaining);
+
+        keeper.Reset(100m);
+        Assert.AreEqual(1, keeper.StreakShieldsRemaining);
+    }
+
+    [Test]
+    public void ApplySettings_MidDelivery_KeepsStreakAndEarnedBonus()
+    {
+        var keeper = CreateKeeper();
+        keeper.Register(NearMissTier.Close, 1f);
+
+        keeper.ApplySettings(new NearMissScoringSettings(1.00m, 2m, 0.25m, 4, 6f));
+        NearMissAward second = keeper.Register(NearMissTier.Close, 2f);
+
+        Assert.AreEqual(1.25m, second.Bonus);   // new base 1.00 x streak 1.25
+        Assert.AreEqual(2, second.Streak);
+        Assert.AreEqual(1.75m, keeper.TotalBonus);
+    }
+
+    [Test]
+    public void SetBonusCap_RaisesRemainingRoomWithoutResettingTotal()
+    {
+        var keeper = CreateKeeper(cap: 0.50m);
+        keeper.Register(NearMissTier.Close, 1f);
+        Assert.IsTrue(keeper.Register(NearMissTier.Close, 2f).IsCapped);
+
+        keeper.SetBonusCap(1.00m);
+        NearMissAward award = keeper.Register(NearMissTier.Close, 3f);
+
+        Assert.AreEqual(0.50m, award.Bonus);    // 0.75 raw, only 0.50 room left
+        Assert.AreEqual(1.00m, keeper.TotalBonus);
+    }
 }
