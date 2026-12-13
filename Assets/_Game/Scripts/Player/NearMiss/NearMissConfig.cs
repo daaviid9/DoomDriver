@@ -14,13 +14,13 @@ namespace DoomDriver.NearMiss
         [SerializeField, Min(0.1f)] private float threatWindowSeconds = 1.2f;
 
         [Tooltip("Minimum side overlap (m) between your car's straight-ahead path and the obstacle hitbox for it to count as 'on your path'. Filters out grazes.")]
-        [SerializeField, Min(0f)] private float minPathOverlap = 0.2f;
+        [SerializeField, Min(0f)] private float minPathOverlap = 0.3f;
 
         [Tooltip("CLOSE near-miss: you fully left the path at most this many seconds before your front bumper reached the obstacle's rear.")]
-        [SerializeField, Min(0.01f)] private float closeEscapeSeconds = 0.5f;
+        [SerializeField, Min(0.01f)] private float closeEscapeSeconds = 0.4f;
 
         [Tooltip("RAZOR near-miss: left the path at most this many seconds before bumper contact. Must be <= Close Escape Seconds.")]
-        [SerializeField, Min(0f)] private float razorEscapeSeconds = 0.25f;
+        [SerializeField, Min(0f)] private float razorEscapeSeconds = 0.2f;
 
         [Tooltip("Minimum forward speed (m/s) at bumper contact. Default cruise speed is 12 m/s.")]
         [SerializeField, Min(0f)] private float minSpeed = 10f;
