@@ -9,10 +9,36 @@ namespace DoomDriver.NearMiss
         Razor = 2
     }
 
+    /// <summary>Immutable detection tunables (built from NearMissConfig).</summary>
+    public readonly struct NearMissDetectionSettings
+    {
+        public float ThreatWindowSeconds { get; }
+        public float LateDodgeSeconds { get; }
+        public float CloseGap { get; }
+        public float RazorGap { get; }
+        public float MinSpeed { get; }
+
+        public NearMissDetectionSettings(float threatWindowSeconds, float lateDodgeSeconds, float closeGap, float razorGap, float minSpeed)
+        {
+            if (threatWindowSeconds <= 0f) throw new ArgumentOutOfRangeException(nameof(threatWindowSeconds));
+            if (lateDodgeSeconds <= 0f) throw new ArgumentOutOfRangeException(nameof(lateDodgeSeconds));
+            if (closeGap <= 0f) throw new ArgumentOutOfRangeException(nameof(closeGap));
+            if (razorGap < 0f || razorGap > closeGap) throw new ArgumentOutOfRangeException(nameof(razorGap));
+            if (minSpeed < 0f) throw new ArgumentOutOfRangeException(nameof(minSpeed));
+
+            ThreatWindowSeconds = threatWindowSeconds;
+            LateDodgeSeconds = lateDodgeSeconds;
+            CloseGap = closeGap;
+            RazorGap = razorGap;
+            MinSpeed = minSpeed;
+        }
+    }
+
     /// <summary>
     /// Pure geometry rules deciding what counts as a near-miss (no MonoBehaviour, EditMode-testable).
-    /// A near-miss requires BOTH a real threat (the player was on a collision course inside the
-    /// reaction window) AND a tight lateral gap at the moment the obstacle passes the player.
+    /// A near-miss requires a real threat (the player was on a collision course inside the reaction
+    /// window), a LATE dodge (still on that course shortly before the pass) AND a tight lateral gap
+    /// at the moment the obstacle passes the player.
     /// Obstacles never move sideways, so threat + clean pass implies the player actually steered away.
     /// </summary>
     public static class NearMissRules
@@ -38,21 +64,21 @@ namespace DoomDriver.NearMiss
         }
 
         /// <summary>
-        /// Evaluated once, when the obstacle passes the player. Returns the earned tier or None.
+        /// Evaluated once, when a threatening obstacle passes the player. Returns the earned tier or None.
         /// </summary>
+        /// <param name="secondsSinceLastThreat">Time between the last frame the obstacle was a threat and the pass.
+        /// Large values mean the player left the collision course early (a normal lane change, not a dodge).</param>
         public static NearMissTier EvaluatePass(
-            bool wasThreat,
+            in NearMissDetectionSettings settings,
+            float secondsSinceLastThreat,
             float lateralGap,
-            float forwardSpeed,
-            float minSpeed,
-            float closeGap,
-            float razorGap)
+            float forwardSpeed)
         {
-            if (!wasThreat) return NearMissTier.None;
-            if (forwardSpeed < minSpeed) return NearMissTier.None;
+            if (secondsSinceLastThreat < 0f || secondsSinceLastThreat > settings.LateDodgeSeconds) return NearMissTier.None;
+            if (forwardSpeed < settings.MinSpeed) return NearMissTier.None;
             if (lateralGap < 0f) return NearMissTier.None;
-            if (lateralGap <= razorGap) return NearMissTier.Razor;
-            if (lateralGap <= closeGap) return NearMissTier.Close;
+            if (lateralGap <= settings.RazorGap) return NearMissTier.Razor;
+            if (lateralGap <= settings.CloseGap) return NearMissTier.Close;
 
             return NearMissTier.None;
         }

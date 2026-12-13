@@ -15,10 +15,17 @@ public class ObstacleData : MonoBehaviour
     /// <summary>Half-width of the hit collider on X, measured at spawn.</summary>
     public float LateralHalfExtent { get; private set; } = 1f;
 
-    public void SetSpawnInfo(int spawnGroupId, float lateralHalfExtent)
+    /// <summary>Hit-collider center relative to the transform pivot (prefab pivots are not always centered).</summary>
+    public Vector3 ColliderCenterOffset { get; private set; }
+
+    /// <summary>World-space center of the hit collider, without querying the collider.</summary>
+    public Vector3 ColliderCenter => transform.position + ColliderCenterOffset;
+
+    public void SetSpawnInfo(int spawnGroupId, float lateralHalfExtent, Vector3 colliderCenterOffset)
     {
         SpawnGroupId = spawnGroupId;
         LateralHalfExtent = lateralHalfExtent;
+        ColliderCenterOffset = colliderCenterOffset;
     }
 
     [Header("Audio")]

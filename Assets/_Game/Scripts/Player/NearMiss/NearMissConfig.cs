@@ -13,6 +13,9 @@ namespace DoomDriver.NearMiss
         [Tooltip("Reaction window in seconds. An obstacle becomes a threat when it is closer than (speed * window) and overlaps the player's line.")]
         [SerializeField, Min(0.1f)] private float threatWindowSeconds = 1.2f;
 
+        [Tooltip("The player must still have been on the collision course at most this many seconds before passing the obstacle. Filters out ordinary early lane changes.")]
+        [SerializeField, Min(0.05f)] private float lateDodgeSeconds = 0.7f;
+
         [Tooltip("Max side-to-side gap in meters (between body edges) that still counts as a CLOSE near-miss.")]
         [SerializeField, Min(0.01f)] private float closeGap = 0.6f;
 
@@ -45,12 +48,18 @@ namespace DoomDriver.NearMiss
         [Tooltip("Base payout used for the cap when no order is selected (debug / test scenes).")]
         [SerializeField, Min(0f)] private float fallbackBasePayout = 15f;
 
-        public float ThreatWindowSeconds => threatWindowSeconds;
-        public float CloseGap => closeGap;
-        public float RazorGap => Mathf.Min(razorGap, closeGap);
-        public float MinSpeed => minSpeed;
         public float BonusCapFraction => bonusCapFraction;
         public float FallbackBasePayout => fallbackBasePayout;
+
+        public NearMissDetectionSettings ToDetectionSettings()
+        {
+            return new NearMissDetectionSettings(
+                threatWindowSeconds,
+                lateDodgeSeconds,
+                closeGap,
+                Mathf.Min(razorGap, closeGap),
+                minSpeed);
+        }
 
         public NearMissScoringSettings ToScoringSettings()
         {

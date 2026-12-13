@@ -9,6 +9,7 @@ public class NearMissRulesTests
     private const float PlayerHalfWidth = 0.9f;
     private const float CarHalfWidth = 0.9f;
     private const float ThreatWindow = 1.2f;
+    private const float LateDodge = 0.7f;
     private const float MinSpeed = 10f;
     private const float CloseGap = 0.6f;
     private const float RazorGap = 0.25f;
@@ -55,34 +56,37 @@ public class NearMissRulesTests
         Assert.IsFalse(NearMissRules.IsThreat(distanceAhead: 5f, forwardSpeed: 0f, ThreatWindow, lateralGap: -0.5f));
     }
 
-    [Test]
-    public void EvaluatePass_NeverThreatened_IsNeverANearMiss()
-    {
-        var tier = NearMissRules.EvaluatePass(false, lateralGap: 0.1f, forwardSpeed: 20f, MinSpeed, CloseGap, RazorGap);
-
-        Assert.AreEqual(NearMissTier.None, tier);
-    }
+    private static readonly NearMissDetectionSettings Settings =
+        new NearMissDetectionSettings(ThreatWindow, LateDodge, CloseGap, RazorGap, MinSpeed);
 
     [Test]
-    public void EvaluatePass_ThreatDodgedWithTightGap_ReturnsClose()
+    public void EvaluatePass_ThreatDodgedLateWithTightGap_ReturnsClose()
     {
-        var tier = NearMissRules.EvaluatePass(true, lateralGap: 0.5f, forwardSpeed: 20f, MinSpeed, CloseGap, RazorGap);
+        var tier = NearMissRules.EvaluatePass(Settings, secondsSinceLastThreat: 0.3f, lateralGap: 0.5f, forwardSpeed: 20f);
 
         Assert.AreEqual(NearMissTier.Close, tier);
     }
 
     [Test]
-    public void EvaluatePass_ThreatDodgedWithRazorGap_ReturnsRazor()
+    public void EvaluatePass_ThreatDodgedLateWithRazorGap_ReturnsRazor()
     {
-        var tier = NearMissRules.EvaluatePass(true, lateralGap: 0.2f, forwardSpeed: 20f, MinSpeed, CloseGap, RazorGap);
+        var tier = NearMissRules.EvaluatePass(Settings, secondsSinceLastThreat: 0.3f, lateralGap: 0.2f, forwardSpeed: 20f);
 
         Assert.AreEqual(NearMissTier.Razor, tier);
     }
 
     [Test]
+    public void EvaluatePass_EarlyLaneChange_IsNotANearMissEvenWithTightGap()
+    {
+        var tier = NearMissRules.EvaluatePass(Settings, secondsSinceLastThreat: 1.0f, lateralGap: 0.2f, forwardSpeed: 20f);
+
+        Assert.AreEqual(NearMissTier.None, tier);
+    }
+
+    [Test]
     public void EvaluatePass_ThreatDodgedWithWideMargin_IsNotANearMiss()
     {
-        var tier = NearMissRules.EvaluatePass(true, lateralGap: 1.2f, forwardSpeed: 20f, MinSpeed, CloseGap, RazorGap);
+        var tier = NearMissRules.EvaluatePass(Settings, secondsSinceLastThreat: 0.3f, lateralGap: 1.2f, forwardSpeed: 20f);
 
         Assert.AreEqual(NearMissTier.None, tier);
     }
@@ -90,7 +94,7 @@ public class NearMissRulesTests
     [Test]
     public void EvaluatePass_BelowMinimumSpeed_IsNotANearMiss()
     {
-        var tier = NearMissRules.EvaluatePass(true, lateralGap: 0.1f, forwardSpeed: 6f, MinSpeed, CloseGap, RazorGap);
+        var tier = NearMissRules.EvaluatePass(Settings, secondsSinceLastThreat: 0.3f, lateralGap: 0.1f, forwardSpeed: 6f);
 
         Assert.AreEqual(NearMissTier.None, tier);
     }
@@ -98,8 +102,15 @@ public class NearMissRulesTests
     [Test]
     public void EvaluatePass_StillOverlapping_IsACollisionNotANearMiss()
     {
-        var tier = NearMissRules.EvaluatePass(true, lateralGap: -0.1f, forwardSpeed: 20f, MinSpeed, CloseGap, RazorGap);
+        var tier = NearMissRules.EvaluatePass(Settings, secondsSinceLastThreat: 0f, lateralGap: -0.1f, forwardSpeed: 20f);
 
         Assert.AreEqual(NearMissTier.None, tier);
+    }
+
+    [Test]
+    public void DetectionSettings_RazorWiderThanClose_Throws()
+    {
+        Assert.Throws<System.ArgumentOutOfRangeException>(() =>
+            new NearMissDetectionSettings(ThreatWindow, LateDodge, closeGap: 0.3f, razorGap: 0.5f, MinSpeed));
     }
 }

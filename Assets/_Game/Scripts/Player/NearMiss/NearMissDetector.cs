@@ -7,7 +7,8 @@ namespace DoomDriver.NearMiss
     /// <summary>
     /// Lives on the player vehicle. Watches ObstacleSpawner's tracked obstacles and detects near-misses
     /// using NearMissRules: an obstacle must first become a real threat (on the player's line inside the
-    /// reaction window) and then pass the player with a tight, non-overlapping side gap at speed.
+    /// reaction window), the player must leave that line late, and the obstacle must then pass with a
+    /// tight, non-overlapping side gap at speed.
     /// Detection only: no scoring, money, UI or VFX. Adds no colliders to obstacles.
     /// </summary>
     public class NearMissDetector : MonoBehaviour
@@ -28,7 +29,10 @@ namespace DoomDriver.NearMiss
         [Tooltip("Logs every evaluated threat with its side gap. Enable in a development build to tune NearMissConfig.")]
         [SerializeField] private bool logEvaluations;
 
-        private readonly HashSet<int> threatenedObstacleIds = new HashSet<int>();
+        // Obstacle instance id -> Time.time of the last frame it was a threat.
+        private readonly Dictionary<int, float> lastThreatTimes = new Dictionary<int, float>(16);
+        private readonly List<int> staleThreatIds = new List<int>(8);
+        private NearMissDetectionSettings settings;
         private int lastAwardedGroupId = NoGroup;
 
         /// <summary>Fired once per dodged threat (or obstacle group) that passed with a tight gap.</summary>
@@ -43,7 +47,10 @@ namespace DoomDriver.NearMiss
             {
                 Debug.LogError("[NearMissDetector] Missing NearMissConfig or body Collider. Near-miss detection disabled.", this);
                 enabled = false;
+                return;
             }
+
+            settings = config.ToDetectionSettings();
         }
 
         private void Start()
@@ -66,7 +73,7 @@ namespace DoomDriver.NearMiss
 
         private void ResetState()
         {
-            threatenedObstacleIds.Clear();
+            lastThreatTimes.Clear();
             lastAwardedGroupId = NoGroup;
         }
 
@@ -93,37 +100,40 @@ namespace DoomDriver.NearMiss
 
                 TrackObstacle(obstacle, body, speed);
             }
+
+            PruneStaleThreats();
         }
 
         private void TrackObstacle(ObstacleData obstacle, Bounds body, float speed)
         {
-            Vector3 position = obstacle.transform.position;
-            float distanceAhead = position.z - body.center.z;
-            float gap = NearMissRules.LateralGap(body.center.x, body.extents.x, position.x, obstacle.LateralHalfExtent);
+            Vector3 center = obstacle.ColliderCenter;
+            float distanceAhead = center.z - body.center.z;
+            float gap = NearMissRules.LateralGap(body.center.x, body.extents.x, center.x, obstacle.LateralHalfExtent);
             int id = obstacle.GetInstanceID();
 
             if (distanceAhead > 0f)
             {
-                if (NearMissRules.IsThreat(distanceAhead, speed, config.ThreatWindowSeconds, gap))
+                if (NearMissRules.IsThreat(distanceAhead, speed, settings.ThreatWindowSeconds, gap))
                 {
-                    threatenedObstacleIds.Add(id);
+                    lastThreatTimes[id] = Time.time;
                 }
                 return;
             }
 
             // Passed: only obstacles that were a threat are evaluated, and each only once.
-            if (!threatenedObstacleIds.Remove(id)) return;
+            if (!lastThreatTimes.TryGetValue(id, out float lastThreatTime)) return;
+            lastThreatTimes.Remove(id);
 
-            EvaluatePass(obstacle, gap, speed);
+            EvaluatePass(obstacle, Time.time - lastThreatTime, gap, speed);
         }
 
-        private void EvaluatePass(ObstacleData obstacle, float gap, float speed)
+        private void EvaluatePass(ObstacleData obstacle, float secondsSinceThreat, float gap, float speed)
         {
-            NearMissTier tier = NearMissRules.EvaluatePass(true, gap, speed, config.MinSpeed, config.CloseGap, config.RazorGap);
+            NearMissTier tier = NearMissRules.EvaluatePass(settings, secondsSinceThreat, gap, speed);
 
             if (logEvaluations)
             {
-                Debug.Log($"[NearMissDetector] Passed threat {obstacle.obstacleType} gap={gap:F2}m speed={speed:F1}m/s -> {tier}", this);
+                Debug.Log($"[NearMissDetector] Passed threat {obstacle.obstacleType} gap={gap:F2}m sinceThreat={secondsSinceThreat:F2}s speed={speed:F1}m/s -> {tier}", this);
             }
 
             if (tier == NearMissTier.None) return;
@@ -133,6 +143,22 @@ namespace DoomDriver.NearMiss
             lastAwardedGroupId = obstacle.SpawnGroupId;
 
             OnNearMissDetected?.Invoke(tier, obstacle.obstacleType);
+        }
+
+        /// <summary>Drops threats whose obstacle was destroyed (hit or despawned) and never passed.</summary>
+        private void PruneStaleThreats()
+        {
+            float staleBefore = Time.time - (settings.ThreatWindowSeconds + settings.LateDodgeSeconds) * 2f;
+            foreach (KeyValuePair<int, float> entry in lastThreatTimes)
+            {
+                if (entry.Value < staleBefore) staleThreatIds.Add(entry.Key);
+            }
+
+            for (int i = 0; i < staleThreatIds.Count; i++)
+            {
+                lastThreatTimes.Remove(staleThreatIds[i]);
+            }
+            staleThreatIds.Clear();
         }
     }
 }
