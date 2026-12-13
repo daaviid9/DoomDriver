@@ -65,8 +65,15 @@ namespace DoomDriver.EditorTools
             if (car.GetComponent<Collider>() == null)
                 Debug.LogWarning($"[NearMissSetupTool] '{car.name}' has no Collider on its root. Assign NearMissDetector.bodyCollider manually.", car);
 
+            if (!VerifyReference(detector, "config") || !VerifyReference(detector, "bodyCollider") || !VerifyReference(tracker, "config"))
+            {
+                Debug.LogError("[NearMissSetupTool] Wiring did not stick (see errors above). Scene NOT saved.", car);
+                return;
+            }
+
             EditorSceneManager.MarkSceneDirty(car.scene);
-            Debug.Log($"<color=green>[NearMissSetupTool]</color> Near-miss wired on '{car.name}'. Save the scene.", car);
+            EditorSceneManager.SaveScene(car.scene);
+            Debug.Log($"<color=green>[NearMissSetupTool]</color> Near-miss wired on '{car.name}' and scene saved.", car);
         }
 
         [MenuItem("DoomDriver/Gameplay/Near-Miss/2. Add Near-Miss Row To Delivery Summary Prefab")]
@@ -130,12 +137,13 @@ namespace DoomDriver.EditorTools
 
         private static void WirePopup(NearMissTracker tracker)
         {
-            var hud = Object.FindFirstObjectByType<GameUIController>(FindObjectsInactive.Include);
-            Canvas canvas = hud != null ? hud.GetComponentInChildren<Canvas>(true) : null;
-            if (canvas == null && hud != null) canvas = hud.GetComponentInParent<Canvas>(true);
+            // The delivery timer always lives on the driving HUD, so its root canvas is the HUD canvas.
+            var timer = Object.FindFirstObjectByType<DeliveryTimerUI>(FindObjectsInactive.Include);
+            Canvas canvas = timer != null ? timer.GetComponentInParent<Canvas>(true) : null;
+            if (canvas != null) canvas = canvas.rootCanvas;
             if (canvas == null)
             {
-                Debug.LogWarning("[NearMissSetupTool] No HUD Canvas found (GameUIController). Popup skipped.");
+                Debug.LogWarning("[NearMissSetupTool] No HUD Canvas found (DeliveryTimerUI parent). Popup skipped: add a TMP text with NearMissPopupUI manually.");
                 return;
             }
 
@@ -178,6 +186,15 @@ namespace DoomDriver.EditorTools
             return null;
         }
 
+        private static bool VerifyReference(Object target, string property)
+        {
+            Object value = new SerializedObject(target).FindProperty(property)?.objectReferenceValue;
+            if (value != null) return true;
+
+            Debug.LogError($"[NearMissSetupTool] {target.GetType().Name}.{property} is still empty after wiring.", target);
+            return false;
+        }
+
         private static T GetOrAdd<T>(GameObject go) where T : Component
         {
             var component = go.GetComponent<T>();
@@ -195,7 +212,8 @@ namespace DoomDriver.EditorTools
             }
 
             prop.objectReferenceValue = value;
-            so.ApplyModifiedProperties();
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(target);
         }
     }
 }
