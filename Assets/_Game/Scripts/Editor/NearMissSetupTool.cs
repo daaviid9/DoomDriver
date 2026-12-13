@@ -1,0 +1,183 @@
+#if UNITY_EDITOR
+using DoomDriver.Economy;
+using DoomDriver.NearMiss;
+using DoomDriver.UI;
+using TMPro;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace DoomDriver.EditorTools
+{
+    /// <summary>
+    /// One-click wiring of the near-miss system (DoomDriver menu). Idempotent: running it twice
+    /// only re-assigns references. Save the scene / prefab afterwards and commit them.
+    /// </summary>
+    public static class NearMissSetupTool
+    {
+        private const string ConfigPath = "Assets/_Game/Data/Gameplay/NearMissConfig.asset";
+        private const string SummaryPrefabPath = "Assets/_Game/Prefabs/UI/DeliverySummaryPanel.prefab";
+        private const string FontPath = "Assets/_Game/UI/Fonts/Bruno SDF.asset";
+        private const string PopupObjectName = "NearMissPopup";
+        private const string SummaryRowName = "NearMissRow";
+
+        [MenuItem("DoomDriver/Gameplay/Near-Miss/1. Wire Near-Miss System In Open Scene")]
+        public static void WireOpenScene()
+        {
+            var config = AssetDatabase.LoadAssetAtPath<NearMissConfig>(ConfigPath);
+            var collisionHandler = Object.FindFirstObjectByType<VehicleCollisionHandler>(FindObjectsInactive.Include);
+            if (config == null || collisionHandler == null)
+            {
+                Debug.LogError($"[NearMissSetupTool] Need {ConfigPath} and a VehicleCollisionHandler in the open scene.");
+                return;
+            }
+
+            GameObject car = collisionHandler.gameObject;
+            var detector = GetOrAdd<NearMissDetector>(car);
+            var tracker = GetOrAdd<NearMissTracker>(car);
+
+            var movement = car.GetComponent<VehicleMovement>();
+            if (movement == null) movement = Object.FindFirstObjectByType<VehicleMovement>(FindObjectsInactive.Include);
+            Assign(detector, "config", config);
+            Assign(detector, "bodyCollider", car.GetComponent<Collider>());
+            Assign(detector, "movement", movement);
+            Assign(detector, "obstacleSpawner", Object.FindFirstObjectByType<ObstacleSpawner>(FindObjectsInactive.Include));
+
+            Assign(tracker, "config", config);
+            Assign(tracker, "detector", detector);
+            Assign(tracker, "collisionHandler", collisionHandler);
+
+            var calculator = Object.FindFirstObjectByType<DeliveryRewardCalculator>(FindObjectsInactive.Include);
+            if (calculator != null) Assign(calculator, "nearMissTracker", tracker);
+            else Debug.LogWarning("[NearMissSetupTool] No DeliveryRewardCalculator in scene: bonus will not be paid out.");
+
+            WirePopup(tracker);
+
+            if (car.GetComponent<Collider>() == null)
+                Debug.LogWarning($"[NearMissSetupTool] '{car.name}' has no Collider on its root. Assign NearMissDetector.bodyCollider manually.", car);
+
+            EditorSceneManager.MarkSceneDirty(car.scene);
+            Debug.Log($"<color=green>[NearMissSetupTool]</color> Near-miss wired on '{car.name}'. Save the scene.", car);
+        }
+
+        [MenuItem("DoomDriver/Gameplay/Near-Miss/2. Add Near-Miss Row To Delivery Summary Prefab")]
+        public static void AddSummaryRow()
+        {
+            GameObject root = PrefabUtility.LoadPrefabContents(SummaryPrefabPath);
+            try
+            {
+                var summary = root.GetComponentInChildren<DeliverySummaryUI>(true);
+                var so = summary != null ? new SerializedObject(summary) : null;
+                var missedAmount = so?.FindProperty("missedTurnsText").objectReferenceValue as TMP_Text;
+                if (missedAmount == null || missedAmount.transform.parent == null)
+                {
+                    Debug.LogError("[NearMissSetupTool] DeliverySummaryUI.missedTurnsText row not found in prefab.");
+                    return;
+                }
+
+                Transform templateRow = missedAmount.transform.parent;
+                Transform row = templateRow.parent.Find(SummaryRowName);
+                if (row == null)
+                {
+                    row = Object.Instantiate(templateRow.gameObject, templateRow.parent).transform;
+                    row.name = SummaryRowName;
+                    // Bonuses read before deductions: place right before the missed-turns row.
+                    row.SetSiblingIndex(templateRow.GetSiblingIndex());
+                }
+
+                var amount = row.GetChild(missedAmount.transform.GetSiblingIndex()).GetComponent<TMP_Text>();
+                TMP_Text label = FindLabel(row, amount);
+                amount.name = "NearMissAmount";
+                amount.text = "+€0.00";
+                if (label != null)
+                {
+                    label.name = "NearMissLabel";
+                    label.text = "Near misses";
+                }
+
+                so.FindProperty("nearMissRow").objectReferenceValue = row.gameObject;
+                so.FindProperty("nearMissText").objectReferenceValue = amount;
+                so.FindProperty("nearMissLabelText").objectReferenceValue = label;
+                so.ApplyModifiedPropertiesWithoutUndo();
+
+                PrefabUtility.SaveAsPrefabAsset(root, SummaryPrefabPath);
+                Debug.Log($"<color=green>[NearMissSetupTool]</color> Added '{SummaryRowName}' to {SummaryPrefabPath}.");
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
+        private static void WirePopup(NearMissTracker tracker)
+        {
+            var hud = Object.FindFirstObjectByType<GameUIController>(FindObjectsInactive.Include);
+            Canvas canvas = hud != null ? hud.GetComponentInChildren<Canvas>(true) : null;
+            if (canvas == null && hud != null) canvas = hud.GetComponentInParent<Canvas>(true);
+            if (canvas == null)
+            {
+                Debug.LogWarning("[NearMissSetupTool] No HUD Canvas found (GameUIController). Popup skipped.");
+                return;
+            }
+
+            Transform existing = canvas.transform.Find(PopupObjectName);
+            GameObject popupObject = existing != null ? existing.gameObject : CreatePopupText(canvas.transform);
+
+            var popup = GetOrAdd<NearMissPopupUI>(popupObject);
+            Assign(popup, "tracker", tracker);
+            Assign(popup, "popupText", popupObject.GetComponent<TMP_Text>());
+        }
+
+        private static GameObject CreatePopupText(Transform parent)
+        {
+            var go = new GameObject(PopupObjectName, typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+            Undo.RegisterCreatedObjectUndo(go, "Create Near-Miss Popup");
+            go.transform.SetParent(parent, false);
+
+            var rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.68f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(700f, 120f);
+
+            var text = go.GetComponent<TextMeshProUGUI>();
+            var font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath);
+            if (font != null) text.font = font;
+            text.fontSize = 48f;
+            text.fontStyle = FontStyles.Bold | FontStyles.Italic;
+            text.alignment = TextAlignmentOptions.Center;
+            text.raycastTarget = false;
+            text.text = "+€0.50 CLOSE CALL!";
+            return go;
+        }
+
+        private static TMP_Text FindLabel(Transform row, TMP_Text amount)
+        {
+            foreach (var text in row.GetComponentsInChildren<TMP_Text>(true))
+            {
+                if (text != amount && text.name.Contains("Label")) return text;
+            }
+            return null;
+        }
+
+        private static T GetOrAdd<T>(GameObject go) where T : Component
+        {
+            var component = go.GetComponent<T>();
+            return component != null ? component : Undo.AddComponent<T>(go);
+        }
+
+        private static void Assign(Object target, string property, Object value)
+        {
+            var so = new SerializedObject(target);
+            var prop = so.FindProperty(property);
+            if (prop == null)
+            {
+                Debug.LogError($"[NearMissSetupTool] Property '{property}' not found on {target.GetType().Name}.");
+                return;
+            }
+
+            prop.objectReferenceValue = value;
+            so.ApplyModifiedProperties();
+        }
+    }
+}
+#endif
