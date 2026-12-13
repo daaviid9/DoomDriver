@@ -15,20 +15,29 @@ namespace DoomDriver.EditorTools
     /// </summary>
     public static class NearMissSetupTool
     {
+        private const string GameScenePath = "Assets/_Game/Scenes/EnviromentScene.unity";
         private const string ConfigPath = "Assets/_Game/Data/Gameplay/NearMissConfig.asset";
         private const string SummaryPrefabPath = "Assets/_Game/Prefabs/UI/DeliverySummaryPanel.prefab";
         private const string FontPath = "Assets/_Game/UI/Fonts/Bruno SDF.asset";
         private const string PopupObjectName = "NearMissPopup";
         private const string SummaryRowName = "NearMissRow";
 
-        [MenuItem("DoomDriver/Gameplay/Near-Miss/1. Wire Near-Miss System In Open Scene")]
+        [MenuItem("DoomDriver/Gameplay/Near-Miss/1. Wire Near-Miss System In EnviromentScene")]
         public static void WireOpenScene()
         {
             var config = AssetDatabase.LoadAssetAtPath<NearMissConfig>(ConfigPath);
-            var collisionHandler = Object.FindFirstObjectByType<VehicleCollisionHandler>(FindObjectsInactive.Include);
-            if (config == null || collisionHandler == null)
+            if (config == null)
             {
-                Debug.LogError($"[NearMissSetupTool] Need {ConfigPath} and a VehicleCollisionHandler in the open scene.");
+                Debug.LogError($"[NearMissSetupTool] {ConfigPath} could not be loaded as NearMissConfig. Right-click it > Reimport, then run again.");
+                return;
+            }
+
+            if (!EnsureGameSceneOpen()) return;
+
+            var collisionHandler = Object.FindFirstObjectByType<VehicleCollisionHandler>(FindObjectsInactive.Include);
+            if (collisionHandler == null)
+            {
+                Debug.LogError($"[NearMissSetupTool] No VehicleCollisionHandler in '{EditorSceneManager.GetActiveScene().path}'.");
                 return;
             }
 
@@ -107,6 +116,16 @@ namespace DoomDriver.EditorTools
             {
                 PrefabUtility.UnloadPrefabContents(root);
             }
+        }
+
+        /// <summary>Opens the main game scene (asking to save the current one) unless it is already active.</summary>
+        private static bool EnsureGameSceneOpen()
+        {
+            if (EditorSceneManager.GetActiveScene().path == GameScenePath) return true;
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return false;
+
+            EditorSceneManager.OpenScene(GameScenePath, OpenSceneMode.Single);
+            return EditorSceneManager.GetActiveScene().path == GameScenePath;
         }
 
         private static void WirePopup(NearMissTracker tracker)
