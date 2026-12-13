@@ -442,6 +442,8 @@ MonoBehaviour:
   closeLabel: CLOSE CALL!
   razorLabel: RAZOR!
   cappedSuffix: MAX BONUS
+  streakSavedLabel: STREAK SAVED!
+  streakSavedColor: {r: 0.3, g: 0.9, b: 1, a: 1}
   closeColor: {r: 1, g: 0.85, b: 0.2, a: 1}
   razorColor: {r: 1, g: 0.3, b: 0.45, a: 1}
   popInDuration: 0.12
@@ -494,7 +496,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -6925,6 +6927,7 @@ GameObject:
   - component: {fileID: 432921409}
   - component: {fileID: 432921411}
   - component: {fileID: 432921410}
+  - component: {fileID: 432921412}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -7624,6 +7627,19 @@ MonoBehaviour:
   movement: {fileID: 432921405}
   obstacleSpawner: {fileID: 1650050937}
   logEvaluations: 0
+--- !u!114 &432921412
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 432921390}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: efdcf62cce1b4402bac8286e69008843, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.NearMiss.NearMissXpGranter
+  tracker: {fileID: 432921410}
 --- !u!1 &453712235
 GameObject:
   m_ObjectHideFlags: 0
@@ -17371,6 +17387,10 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10033, type: 2}
   - {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10034, type: 2}
   - {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10035, type: 2}
+  - {fileID: 11400000, guid: 6d39fc384bc84ceaad392f124b266b40, type: 2}
+  - {fileID: 11400000, guid: 8fb0cac357094917973c515fef61a9bd, type: 2}
+  - {fileID: 11400000, guid: e72659229c924f88ac320f8a74bac6ea, type: 2}
+  - {fileID: 11400000, guid: 1d6ab8227b474522aacd32ea068aa7e3, type: 2}
   logProgressionEvents: 1
   currentLevelPreview: 1
   currentXpPreview: 0
