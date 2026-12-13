@@ -36,10 +36,12 @@ namespace DoomDriver.NearMiss
 
     /// <summary>
     /// Pure geometry rules deciding what counts as a near-miss (no MonoBehaviour, EditMode-testable).
+    /// Everything is measured at BUMPER CONTACT: the moment the front of the player's car reaches the
+    /// rear of the obstacle along Z. This is the same moment for a short car and a long bus, so
+    /// vehicle length does not change the result.
     /// A near-miss requires a real threat (the player was on a collision course inside the reaction
-    /// window), a LATE dodge (still on that course shortly before the pass) AND a tight lateral gap
-    /// at the moment the obstacle passes the player.
-    /// Obstacles never move sideways, so threat + clean pass implies the player actually steered away.
+    /// window), a LATE dodge (still on that course shortly before contact) AND a tight lateral gap
+    /// at contact. Obstacles never move sideways, so threat + clean contact gap means the player steered away.
     /// </summary>
     public static class NearMissRules
     {
@@ -52,21 +54,46 @@ namespace DoomDriver.NearMiss
         }
 
         /// <summary>
-        /// True when the obstacle is ahead, inside the reaction window (speed * seconds)
-        /// and the player's current line overlaps it.
+        /// Distance along Z from the player's front bumper to the obstacle's rear. Positive = still ahead.
         /// </summary>
-        public static bool IsThreat(float distanceAhead, float forwardSpeed, float threatWindowSeconds, float lateralGap)
+        public static float BumperGap(float playerFrontZ, float obstacleRearZ)
         {
-            if (distanceAhead <= 0f || forwardSpeed <= 0f) return false;
-            if (lateralGap >= 0f) return false;
-
-            return distanceAhead <= forwardSpeed * threatWindowSeconds;
+            return obstacleRearZ - playerFrontZ;
         }
 
         /// <summary>
-        /// Evaluated once, when a threatening obstacle passes the player. Returns the earned tier or None.
+        /// True when the obstacle's rear is ahead of the player's front within the reaction window
+        /// (time to bumper contact) and the player's current line overlaps it.
         /// </summary>
-        /// <param name="secondsSinceLastThreat">Time between the last frame the obstacle was a threat and the pass.
+        public static bool IsThreat(float bumperGap, float forwardSpeed, float threatWindowSeconds, float lateralGap)
+        {
+            if (bumperGap <= 0f || forwardSpeed <= 0f) return false;
+            if (lateralGap >= 0f) return false;
+
+            return bumperGap <= forwardSpeed * threatWindowSeconds;
+        }
+
+        /// <summary>
+        /// Where between the previous frame (0) and the current frame (1) the bumper gap reached zero,
+        /// so the contact gap/time can be interpolated instead of depending on frame rate.
+        /// </summary>
+        public static float ContactFraction(float previousBumperGap, float bumperGap)
+        {
+            if (previousBumperGap <= 0f) return 0f;
+            if (bumperGap >= 0f) return 1f;
+
+            return previousBumperGap / (previousBumperGap - bumperGap);
+        }
+
+        public static float Interpolate(float previous, float current, float fraction)
+        {
+            return previous + (current - previous) * fraction;
+        }
+
+        /// <summary>
+        /// Evaluated once, at bumper contact with a threatening obstacle. Returns the earned tier or None.
+        /// </summary>
+        /// <param name="secondsSinceLastThreat">Time between the last moment the obstacle was a threat and bumper contact.
         /// Large values mean the player left the collision course early (a normal lane change, not a dodge).</param>
         public static NearMissTier EvaluatePass(
             in NearMissDetectionSettings settings,
