@@ -30,6 +30,11 @@ namespace DoomDriver.Economy
             {
                 nearMissTracker = FindFirstObjectByType<NearMissTracker>();
             }
+
+            if (nearMissTracker == null)
+            {
+                Debug.LogWarning("[DeliveryRewardCalculator] No NearMissTracker in scene: near-miss bonus will always be 0. Run DoomDriver > Gameplay > Near-Miss > 1. Wire Near-Miss System.", this);
+            }
         }
 
         private void OnEnable()

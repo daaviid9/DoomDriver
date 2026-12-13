@@ -255,7 +255,8 @@ public class ObstacleSpawner : MonoBehaviour
 
         data.obstacleType = type;
         data.damageAmount = GetDefaultDamage(type);
-        data.SetSpawnInfo(groupId, MeasureLateralHalfExtent(obstacle));
+        Bounds hitBounds = MeasureHitBounds(obstacle);
+        data.SetSpawnInfo(groupId, hitBounds.extents.x, hitBounds.center - obstacle.transform.position);
 
         ConfigureObstacleAudio(obstacle, data);
 
@@ -264,13 +265,16 @@ public class ObstacleSpawner : MonoBehaviour
     }
 
     /// <summary>
-    /// Half-width (X) of the root hit colliders, the same ones VehicleCollisionHandler reacts to.
+    /// World bounds of the root hit colliders, the same ones VehicleCollisionHandler reacts to.
     /// Measured once at spawn so per-frame systems (near-miss) never query components.
     /// </summary>
-    private static float MeasureLateralHalfExtent(GameObject obstacle)
+    private static Bounds MeasureHitBounds(GameObject obstacle)
     {
+        Vector3 pivot = obstacle.transform.position;
+        var fallback = new Bounds(pivot, new Vector3(FallbackLateralHalfExtent * 2f, 1f, 1f));
+
         Collider[] colliders = obstacle.GetComponents<Collider>();
-        if (colliders.Length == 0) return FallbackLateralHalfExtent;
+        if (colliders.Length == 0) return fallback;
 
         Bounds bounds = colliders[0].bounds;
         for (int i = 1; i < colliders.Length; i++)
@@ -278,7 +282,7 @@ public class ObstacleSpawner : MonoBehaviour
             bounds.Encapsulate(colliders[i].bounds);
         }
 
-        return bounds.extents.x > 0.01f ? bounds.extents.x : FallbackLateralHalfExtent;
+        return bounds.extents.x > 0.01f ? bounds : fallback;
     }
 
     private static int GetDefaultDamage(ObstacleType type)
