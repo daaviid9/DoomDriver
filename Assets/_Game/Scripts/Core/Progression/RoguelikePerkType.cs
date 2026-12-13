@@ -28,7 +28,13 @@ namespace DoomDriver.Progression
         AlgorithmOverdrive = 12,
         ConeCrusher = 13,
         TaxWriteOff = 14,
-        VipExpress = 15
+        VipExpress = 15,
+
+        // Near-miss perks (read by NearMissPerkSource)
+        AdrenalineJunkie = 16,
+        ClipFarming = 17,
+        Daredevil = 18,
+        RazorsEdge = 19
     }
 }
 
