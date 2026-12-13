@@ -113,6 +113,9 @@ namespace DoomDriver.EditorTools
                 TMP_Text label = FindLabel(row, amount);
                 amount.name = "NearMissAmount";
                 amount.text = "+€0.00";
+                // The row is cloned from the (red) missed-turns row: a bonus uses the tip's profit color.
+                var tipAmount = so.FindProperty("timeTipText").objectReferenceValue as TMP_Text;
+                if (tipAmount != null) amount.color = tipAmount.color;
                 if (label != null)
                 {
                     label.name = "NearMissLabel";
