@@ -8,9 +8,9 @@ Until now the player was only ever punished (damage, missed-turn fines). Near-mi
 
 | # | Rule | Why |
 |---|---|---|
-| 1 | **On your path:** inside the reaction window (`speed × 1.2 s` to bumper contact), your straight-ahead path overlapped the obstacle's hitbox by **at least 0.3 m**. | Traffic in another lane, or a mere graze, is never a threat. |
+| 1 | **On your path:** inside the reaction window (`speed × 1.2 s` to bumper contact), your straight-ahead path overlapped the obstacle's hitbox by **at least 0.5 m**. | Traffic in another lane, or a mere graze, is never a threat. |
 | 2 | **Clean escape:** you fully left the path (no overlap at all) and were not overlapping at bumper contact. Coming back onto the path cancels the escape, and only the last one counts. | Any overlap at contact is a crash, not a near-miss. |
-| 3 | **Late:** you left the path at most **0.4 s** before contact (**CLOSE**, ×1) or at most **0.2 s** before (**RAZOR**, ×2). | Getting out of the way earlier is just normal driving. |
+| 3 | **Late:** you left the path at most **0.25 s** before contact (**CLOSE**, ×1) or at most **0.12 s** before (**RAZOR**, ×2). | Getting out of the way earlier is just normal driving. |
 | 4 | **Speed:** at least 10 m/s at contact (cruise is 12 m/s). | Crawling past obstacles, or braking hard to avoid them, does not count. |
 | 5 | **No scripted turns:** nothing counts during `VehicleMovement.IsTurnManeuverActive`. Edge obstacles (curbs) never count. | Only the player's own steering is rewarded. |
 | 6 | **Once per obstacle and per spawn group:** a barricade wall counts as one dodge. | No double payouts. |
@@ -50,5 +50,5 @@ Tests (EditMode): `NearMissRulesTests`, `NearMissScoreKeeperTests`, `DeliveryRes
 ## Tuning Tip
 
 Turn on **`NearMissDetector → Log Evaluations`** (on Player). Every obstacle that got onto your path then logs its result, for example:
-`Car: left path 0.38s before contact (razor<=0.20, close<=0.40), gap at contact 0.61m, speed 13.2m/s (min 10.0) -> Counted Close`.
+`Car: left path 0.38s before contact (razor<=0.12, close<=0.25), gap at contact 0.61m, speed 13.2m/s (min 10.0) -> Counted Close`.
 Use these logs to adjust `closeEscapeSeconds`, `razorEscapeSeconds` and `minPathOverlap` in `NearMissConfig`.

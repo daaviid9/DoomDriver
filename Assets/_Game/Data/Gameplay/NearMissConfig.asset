@@ -13,9 +13,9 @@ MonoBehaviour:
   m_Name: NearMissConfig
   m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.NearMiss.NearMissConfig
   threatWindowSeconds: 1.2
-  minPathOverlap: 0.3
-  closeEscapeSeconds: 0.4
-  razorEscapeSeconds: 0.2
+  minPathOverlap: 0.5
+  closeEscapeSeconds: 0.25
+  razorEscapeSeconds: 0.12
   minSpeed: 10
   baseBonus: 0.5
   razorMultiplier: 2
