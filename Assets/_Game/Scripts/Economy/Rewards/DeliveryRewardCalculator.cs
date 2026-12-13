@@ -1,5 +1,6 @@
 using UnityEngine;
 using DoomDriver.Economy;
+using DoomDriver.NearMiss;
 
 namespace DoomDriver.Economy
 {
@@ -16,12 +17,18 @@ namespace DoomDriver.Economy
 
         [Header("Optional Scene Reference")]
         [SerializeField] private VehicleHealth vehicleHealth;
+        [SerializeField] private NearMissTracker nearMissTracker;
 
         private void Awake()
         {
             if (vehicleHealth == null)
             {
                 vehicleHealth = FindFirstObjectByType<VehicleHealth>();
+            }
+
+            if (nearMissTracker == null)
+            {
+                nearMissTracker = FindFirstObjectByType<NearMissTracker>();
             }
         }
 
@@ -65,6 +72,8 @@ namespace DoomDriver.Economy
             decimal missedPenalty = RouteController.Instance != null ? RouteController.Instance.TotalMissedTurnPenalty : 0m;
             bool isQuotaMet = ShiftManager.Instance != null && ShiftManager.Instance.IsQuotaMet;
             int overtimeBonusPercent = ShiftManager.Instance != null ? ShiftManager.Instance.OvertimeBonusPercent : 0;
+            decimal nearMissBonus = nearMissTracker != null ? nearMissTracker.TotalBonus : 0m;
+            int nearMissCount = nearMissTracker != null ? nearMissTracker.NearMissCount : 0;
 
             DeliveryResult result = Calculate(
                 order,
@@ -75,10 +84,12 @@ namespace DoomDriver.Economy
                 damagePenaltyPerHp,
                 missedPenalty,
                 isQuotaMet,
-                overtimeBonusPercent
+                overtimeBonusPercent,
+                nearMissBonus,
+                nearMissCount
             );
 
-            Debug.Log($"<color=green>[DeliveryRewardCalculator]</color> Delivery Succeeded! Base: {result.BaseFee:F2}€, Tip: {result.TimeTip:F2}€, Damage: -{result.DamagePenalty:F2}€, Missed: -{result.MissedTurnPenalty:F2}€, Net: {result.NetEarnings:F2}€");
+            Debug.Log($"<color=green>[DeliveryRewardCalculator]</color> Delivery Succeeded! Base: {result.BaseFee:F2}€, Tip: {result.TimeTip:F2}€, Damage: -{result.DamagePenalty:F2}€, Missed: -{result.MissedTurnPenalty:F2}€, NearMiss: +{result.NearMissBonus:F2}€ ({result.NearMissCount}x), Net: {result.NetEarnings:F2}€");
 
             if (GameManager.Instance != null)
             {
@@ -99,7 +110,9 @@ namespace DoomDriver.Economy
             float damagePenaltyPerHp,
             decimal missedTurnPenalty,
             bool isQuotaMet,
-            int overtimeBonusPercent)
+            int overtimeBonusPercent,
+            decimal nearMissBonus = 0m,
+            int nearMissCount = 0)
         {
             decimal basePayout = order != null ? (decimal)order.BasePayout : 15m;
             decimal maxTip = order != null ? (decimal)order.MaxTip : 5m;
@@ -131,7 +144,9 @@ namespace DoomDriver.Economy
                 missedTurnPenalty: missedTurnPenalty,
                 isPlaceholder: false,
                 elapsedSeconds: elapsedSeconds,
-                damageHp: lostHp
+                damageHp: lostHp,
+                nearMissBonus: nearMissBonus,
+                nearMissCount: nearMissCount
             );
         }
     }
