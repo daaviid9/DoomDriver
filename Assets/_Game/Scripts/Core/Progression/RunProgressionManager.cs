@@ -33,6 +33,7 @@ namespace DoomDriver.Progression
         [SerializeField] private ReelsManager reelsManager;
 
         [Header("XP & Curve")]
+        [Tooltip("XP of one 'average' reel for bursts such as VIP Express. Regular reel XP comes from ReelsManager (ReelXpCalculator).")]
         [SerializeField, Min(1f)] private float baseReelXp = 25f;
         [SerializeField] private ExperienceCurveConfig xpCurve = ExperienceCurveConfig.Default;
 
@@ -163,7 +164,7 @@ namespace DoomDriver.Progression
 
             if (reelsManager != null && !subscribedToReels)
             {
-                reelsManager.OnReelCompleted += HandleReelCompleted;
+                reelsManager.OnReelCompletedDetailed += HandleReelCompleted;
                 subscribedToReels = true;
             }
 
@@ -178,7 +179,7 @@ namespace DoomDriver.Progression
         {
             if (reelsManager != null && subscribedToReels)
             {
-                reelsManager.OnReelCompleted -= HandleReelCompleted;
+                reelsManager.OnReelCompletedDetailed -= HandleReelCompleted;
                 subscribedToReels = false;
             }
 
@@ -189,11 +190,10 @@ namespace DoomDriver.Progression
             }
         }
 
-        private void HandleReelCompleted(bool withoutInterruption)
+        private void HandleReelCompleted(ReelCompletionResult result)
         {
-            float streakMultiplier = reelsManager != null ? reelsManager.StreakXpMultiplier : 1.0f;
-            float xp = ExperienceCalculator.CalculateReelXp(baseReelXp, streakMultiplier);
-            GrantXp(xp);
+            // Grant exactly what the completion popup shows (duration, length tier, clip, streak, series bonus).
+            GrantXp(result.FinalXp);
         }
 
         private void HandleNewRunStarted()

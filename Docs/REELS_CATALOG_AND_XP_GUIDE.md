@@ -40,20 +40,23 @@ DoomTok reels evolved from a fixed `5s` clip array into a **data-driven `Scripta
 FinalXp = Round(Duration * BaseXpPerSecond * LengthTierMultiplier * ClipXpMultiplier * StreakMultiplier + SeriesBonus)
 ```
 
-| Clip Duration | Tier Multiplier | Base Example (`10 XP/s`, `x1.0` Streak) | At `x2.0` Streak |
+| Clip Duration | Tier Multiplier | Base Example (`5 XP/s`, `x1.0` Streak) | At `x2.0` Streak |
 | :--- | :--- | :--- | :--- |
-| `< 7 s` (`short_*`) | **1.0×** | **40 XP** (4 s) | **80 XP** |
-| `7 s – 11.9 s` (`medium_*`) | **1.25×** | **100 XP** (8 s) | **200 XP** |
-| `12 s – 19.9 s` | **1.5×** | **225 XP** (15 s) | **450 XP** |
-| `20 s+` | **1.8×** | **360 XP** (20 s) | **720 XP** |
+| `< 7 s` (`short_*`) | **1.0×** | **20 XP** (4 s) | **40 XP** |
+| `7 s – 11.9 s` (`medium_*`) | **1.25×** | **50 XP** (8 s) | **100 XP** |
+| `12 s – 19.9 s` | **1.5×** | **112 XP** (15 s) | **225 XP** |
+| `20 s+` | **1.8×** | **180 XP** (20 s) | **360 XP** |
+
+`5 XP/s` is tuned against the run XP curve (50 XP for Lv 1 → 2, +25 XP per further level): one medium reel ≈ one early level,
+about the same pace as the old flat 25 XP per reel, but longer and streaked reels now pay more.
 
 ---
 
 ## 4. Integration Contract for Dev 3 & Dev 4
 
 * **Dev 3 (`RunProgressionManager`):**
-  * Backward-compatible `ReelsManager.OnReelCompleted(bool withoutInterruption)` still fires.
-  * Recommended: subscribe to **`ReelsManager.OnReelCompletedDetailed(ReelCompletionResult result)`** and award `result.FinalXp` so longer reels grant proportionally higher XP.
+  * Subscribes to **`ReelsManager.OnReelCompletedDetailed(ReelCompletionResult result)`** and awards exactly `result.FinalXp`, the same number the completion popup (`StreakPopupUI`) shows.
+  * `baseReelXp` (25) is only used for XP bursts such as *VIP Express* (`GrantReelXpBurst`).
 * **Dev 4 (*Fast-Forward Algorithm* perk):**
   * Call **`ReelsManager.SetDurationScale(0.8f)`** (e.g. `0.8f / 0.65f / 0.5f`). This proportionally speeds up both the completion timer and `VideoPlayer.playbackSpeed` for any clip length.
 
