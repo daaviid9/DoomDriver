@@ -22,6 +22,9 @@ namespace DoomDriver.UI
         [SerializeField] private string closeLabel = "CLOSE CALL!";
         [SerializeField] private string razorLabel = "RAZOR!";
         [SerializeField] private string cappedSuffix = "MAX BONUS";
+        [Tooltip("Shown when a Daredevil shield kept the streak alive after a collision.")]
+        [SerializeField] private string streakSavedLabel = "STREAK SAVED!";
+        [SerializeField] private Color streakSavedColor = new Color(0.3f, 0.9f, 1f);
         [SerializeField] private Color closeColor = new Color(1f, 0.85f, 0.2f);
         [SerializeField] private Color razorColor = new Color(1f, 0.3f, 0.45f);
 
@@ -59,13 +62,21 @@ namespace DoomDriver.UI
 
         private void OnEnable()
         {
-            if (tracker != null) tracker.OnNearMiss += HandleNearMiss;
+            if (tracker != null)
+            {
+                tracker.OnNearMiss += HandleNearMiss;
+                tracker.OnStreakShielded += HandleStreakShielded;
+            }
             if (GameManager.Instance != null) GameManager.Instance.OnGameStateChanged += HandleGameStateChanged;
         }
 
         private void OnDisable()
         {
-            if (tracker != null) tracker.OnNearMiss -= HandleNearMiss;
+            if (tracker != null)
+            {
+                tracker.OnNearMiss -= HandleNearMiss;
+                tracker.OnStreakShielded -= HandleStreakShielded;
+            }
             if (GameManager.Instance != null) GameManager.Instance.OnGameStateChanged -= HandleGameStateChanged;
             HideImmediate();
         }
@@ -84,10 +95,21 @@ namespace DoomDriver.UI
                 CameraShake.Instance.Shake(shakeDuration, isRazor ? razorShakeMagnitude : closeShakeMagnitude);
             }
 
+            ShowPopup(BuildMessage(award, isRazor), isRazor ? razorColor : closeColor);
+        }
+
+        private void HandleStreakShielded()
+        {
+            string streak = tracker.CurrentStreak > 1 ? $" x{tracker.CurrentStreak}" : string.Empty;
+            ShowPopup($"{streakSavedLabel}{streak}", streakSavedColor);
+        }
+
+        private void ShowPopup(string message, Color color)
+        {
             if (popupText == null) return;
 
-            popupText.text = BuildMessage(award, isRazor);
-            popupText.color = isRazor ? razorColor : closeColor;
+            popupText.text = message;
+            popupText.color = color;
 
             if (popupRoutine != null) StopCoroutine(popupRoutine);
             popupRoutine = StartCoroutine(PopupRoutine());
@@ -97,11 +119,21 @@ namespace DoomDriver.UI
         {
             string label = isRazor ? razorLabel : closeLabel;
             string streak = award.Streak > 1 ? $" x{award.Streak}" : string.Empty;
+            string xpLine = BuildXpLine(award.Tier);
 
-            if (award.Bonus <= 0m) return $"{label}{streak}\n<size=60%>{cappedSuffix}</size>";
+            if (award.Bonus <= 0m) return $"{label}{streak}\n<size=60%>{cappedSuffix}{xpLine}</size>";
 
             string amount = award.Bonus.ToString("F2", CultureInfo.InvariantCulture);
-            return $"+€{amount} {label}{streak}";
+            return string.IsNullOrEmpty(xpLine)
+                ? $"+€{amount} {label}{streak}"
+                : $"+€{amount} {label}{streak}\n<size=60%>{xpLine.TrimStart()}</size>";
+        }
+
+        /// <summary>Clip Farming XP for this tier, e.g. " +10 XP"; empty without the perk.</summary>
+        private string BuildXpLine(NearMissTier tier)
+        {
+            float xp = tracker != null ? tracker.Perks.CalculateXp(tier) : 0f;
+            return xp > 0f ? $" +{xp.ToString("0", CultureInfo.InvariantCulture)} XP" : string.Empty;
         }
 
         private IEnumerator PopupRoutine()
