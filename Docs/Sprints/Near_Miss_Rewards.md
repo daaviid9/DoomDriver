@@ -4,15 +4,18 @@ Until now the player was only ever punished (damage, missed-turn fines). Near-mi
 
 ## What Counts as a Near-Miss
 
+Everything is judged at **bumper contact**: the moment the front of the player's car reaches the rear of the obstacle along the road (interpolated between frames). That moment is the same for a short car and a long bus, so vehicle length and frame rate do not change the result. The player's width is taken from the collider's local size, so body roll does not affect it.
+
+
 All of the following must be true. This is what stops ordinary driving from counting:
 
 | # | Rule | Why |
 |---|---|---|
-| 1 | **Threat:** the obstacle was ahead within the reaction window (`speed × 1.2 s`) while the player's body **overlapped** it on X. | Only dodging something you would actually have hit counts. Traffic in the next lane is never a threat. Obstacles never move sideways, so "threat, then a clean pass" proves the player steered away. |
-| 1b | **Late dodge:** the player must still have been on that collision course at most 0.7 s before the pass. | An ordinary early lane change, or a slow drift next to a car, does not count. Only a last-moment dodge does. |
-| 2 | **Tight gap:** when the obstacle passes the player, the side-to-side gap between the body edges is between 0 and 0.6 m. | Dodging with a 2 m margin is just normal driving. |
-| 3 | **Tier:** a gap of 0.25 m or less is **RAZOR** (×2), a gap of 0.6 m or less is **CLOSE** (×1). | More skill earns more. |
-| 4 | **Speed:** forward speed at the pass is at least 10 m/s (cruise is 12 m/s). | Crawling past obstacles, or braking hard to avoid them, does not count. |
+| 1 | **Threat:** the obstacle's rear was ahead of the player's front within the reaction window (`speed × 1.2 s` of bumper distance) while the player's body **overlapped** it on X. | Only dodging something you would actually have hit counts. Traffic in the next lane is never a threat. Obstacles never move sideways, so "threat, then a clean pass" proves the player steered away. |
+| 1b | **Late dodge:** the player must still have been on that collision course at most 0.6 s before bumper contact. | An ordinary early lane change, or a slow drift next to a car, does not count. Only a last-moment dodge does. |
+| 2 | **Tight gap:** at bumper contact, the side-to-side gap between the body edges is between 0 and 0.45 m. | Dodging with a 2 m margin is just normal driving. |
+| 3 | **Tier:** a gap of 0.2 m or less is **RAZOR** (×2), a gap of 0.45 m or less is **CLOSE** (×1). | More skill earns more. |
+| 4 | **Speed:** forward speed at contact is at least 10 m/s (cruise is 12 m/s). | Crawling past obstacles, or braking hard to avoid them, does not count. |
 | 5 | **No scripted turns:** nothing counts during `VehicleMovement.IsTurnManeuverActive`. Edge obstacles (curbs) never count. | Only the player's own steering is rewarded. |
 | 6 | **Once per obstacle and per spawn group:** a barricade wall counts as one dodge. | No double payouts. |
 | 7 | **A collision breaks the streak.** An obstacle you hit is destroyed and never evaluated. | Clean driving is part of the reward. |
