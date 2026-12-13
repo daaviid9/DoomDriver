@@ -10,19 +10,19 @@ namespace DoomDriver.NearMiss
     public class NearMissConfig : ScriptableObject
     {
         [Header("Detection")]
-        [Tooltip("Reaction window in seconds. An obstacle becomes a threat when it is closer than (speed * window) and overlaps the player's line.")]
+        [Tooltip("Reaction window in seconds before bumper contact. An obstacle counts as 'on your path' only when it is closer than (speed * window).")]
         [SerializeField, Min(0.1f)] private float threatWindowSeconds = 1.2f;
 
-        [Tooltip("The player must still have been on the collision course at most this many seconds before passing the obstacle. Filters out ordinary early lane changes.")]
-        [SerializeField, Min(0.05f)] private float lateDodgeSeconds = 0.6f;
+        [Tooltip("Minimum side overlap (m) between your car's straight-ahead path and the obstacle hitbox for it to count as 'on your path'. Filters out grazes.")]
+        [SerializeField, Min(0f)] private float minPathOverlap = 0.2f;
 
-        [Tooltip("Max side-to-side gap in meters (between body edges) that still counts as a CLOSE near-miss.")]
-        [SerializeField, Min(0.01f)] private float closeGap = 0.45f;
+        [Tooltip("CLOSE near-miss: you fully left the path at most this many seconds before your front bumper reached the obstacle's rear.")]
+        [SerializeField, Min(0.01f)] private float closeEscapeSeconds = 0.5f;
 
-        [Tooltip("Max side-to-side gap in meters that counts as a RAZOR near-miss. Must be <= Close Gap.")]
-        [SerializeField, Min(0f)] private float razorGap = 0.2f;
+        [Tooltip("RAZOR near-miss: left the path at most this many seconds before bumper contact. Must be <= Close Escape Seconds.")]
+        [SerializeField, Min(0f)] private float razorEscapeSeconds = 0.25f;
 
-        [Tooltip("Minimum forward speed (m/s) for a pass to count. Default cruise speed is 12 m/s.")]
+        [Tooltip("Minimum forward speed (m/s) at bumper contact. Default cruise speed is 12 m/s.")]
         [SerializeField, Min(0f)] private float minSpeed = 10f;
 
         [Header("Reward")]
@@ -55,9 +55,9 @@ namespace DoomDriver.NearMiss
         {
             return new NearMissDetectionSettings(
                 threatWindowSeconds,
-                lateDodgeSeconds,
-                closeGap,
-                Mathf.Min(razorGap, closeGap),
+                minPathOverlap,
+                Mathf.Min(closeEscapeSeconds, threatWindowSeconds),
+                Mathf.Min(razorEscapeSeconds, closeEscapeSeconds),
                 minSpeed);
         }
 

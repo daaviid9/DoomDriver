@@ -4,23 +4,21 @@ Until now the player was only ever punished (damage, missed-turn fines). Near-mi
 
 ## What Counts as a Near-Miss
 
-Everything is judged at **bumper contact**: the moment the front of the player's car reaches the rear of the obstacle along the road (interpolated between frames). That moment is the same for a short car and a long bus, so vehicle length and frame rate do not change the result. The player's width is taken from the collider's local size, so body roll does not affect it.
-
-
-All of the following must be true. This is what stops ordinary driving from counting:
+**Idea:** the obstacle was right in front of you (your car's width projected straight ahead hits its hitbox), you got out of its way without hitting it, and you did it late. The metric is **time**: how many seconds before **bumper contact** (the moment your front bumper reaches the obstacle's rear) you fully left its path. Time is fair at every speed and does not depend on vehicle length. The exact moments are interpolated between frames, so frame rate does not affect the result either.
 
 | # | Rule | Why |
 |---|---|---|
-| 1 | **Threat:** the obstacle's rear was ahead of the player's front within the reaction window (`speed × 1.2 s` of bumper distance) while the player's body **overlapped** it on X. | Only dodging something you would actually have hit counts. Traffic in the next lane is never a threat. Obstacles never move sideways, so "threat, then a clean pass" proves the player steered away. |
-| 1b | **Late dodge:** the player must still have been on that collision course at most 0.6 s before bumper contact. | An ordinary early lane change, or a slow drift next to a car, does not count. Only a last-moment dodge does. |
-| 2 | **Tight gap:** at bumper contact, the side-to-side gap between the body edges is between 0 and 0.45 m. | Dodging with a 2 m margin is just normal driving. |
-| 3 | **Tier:** a gap of 0.2 m or less is **RAZOR** (×2), a gap of 0.45 m or less is **CLOSE** (×1). | More skill earns more. |
-| 4 | **Speed:** forward speed at contact is at least 10 m/s (cruise is 12 m/s). | Crawling past obstacles, or braking hard to avoid them, does not count. |
+| 1 | **On your path:** inside the reaction window (`speed × 1.2 s` to bumper contact), your straight-ahead path overlapped the obstacle's hitbox by **at least 0.2 m**. | Traffic in another lane, or a mere graze, is never a threat. |
+| 2 | **Clean escape:** you fully left the path (no overlap at all) and were not overlapping at bumper contact. Coming back onto the path cancels the escape, and only the last one counts. | Any overlap at contact is a crash, not a near-miss. |
+| 3 | **Late:** you left the path at most **0.5 s** before contact (**CLOSE**, ×1) or at most **0.25 s** before (**RAZOR**, ×2). | Getting out of the way earlier is just normal driving. |
+| 4 | **Speed:** at least 10 m/s at contact (cruise is 12 m/s). | Crawling past obstacles, or braking hard to avoid them, does not count. |
 | 5 | **No scripted turns:** nothing counts during `VehicleMovement.IsTurnManeuverActive`. Edge obstacles (curbs) never count. | Only the player's own steering is rewarded. |
 | 6 | **Once per obstacle and per spawn group:** a barricade wall counts as one dodge. | No double payouts. |
-| 7 | **A collision breaks the streak.** An obstacle you hit is destroyed and never evaluated. | Clean driving is part of the reward. |
+| 7 | **A collision breaks the streak.** An obstacle you hit is destroyed and never judged. | Clean driving is part of the reward. |
 | 8 | **Cap:** at most 20% of the order's base payout per delivery. Near-misses past the cap still show a "MAX BONUS" popup. | Keeps the balance intact. |
 | 9 | **Paid only on a successful delivery** (it appears as a line in the Delivery Summary). | Crash or run out of time and you lose it. That is part of the tension. |
+
+Your car's width is taken from the collider's local size, so body roll does not change it.
 
 Streak: each consecutive near-miss adds +25% to the bonus, up to ×2 (4 steps). The streak resets after 6 s without a near-miss or on any collision.
 
@@ -30,7 +28,7 @@ All numbers are tunable in **`Assets/_Game/Data/Gameplay/NearMissConfig.asset`**
 
 | Component | Responsibility |
 |---|---|
-| `NearMissRules` (pure C#) | Lateral gap, threat test and pass evaluation into a tier. |
+| `NearMissRules` + `NearMissApproach` (pure C#) | Path overlap, bumper gap, frame interpolation and a per-obstacle state machine that returns a tier plus a verdict (`Counted`, `NeverOnPath`, `Collision`, `EscapedTooEarly`, `TooSlow`). |
 | `NearMissScoreKeeper` (pure C#) | Streak, timeout, tier multiplier and per-delivery cap (`decimal` money). |
 | `NearMissConfig` (ScriptableObject) | All tunables. |
 | `NearMissDetector` (player car) | Each frame, walks `ObstacleSpawner.ActiveObstacles`, marks threats and evaluates passes. Fires `OnNearMissDetected`. Adds no colliders and does no per-frame `GetComponent`. |
@@ -51,4 +49,6 @@ Tests (EditMode): `NearMissRulesTests`, `NearMissScoreKeeperTests`, `DeliveryRes
 
 ## Tuning Tip
 
-Turn on **`NearMissDetector → Log Evaluations`** and make a Development Build. Every dodged threat then logs its gap and speed, for example `gap=0.41m speed=14.2m/s -> Close`. Use these logs to adjust `closeGap`/`razorGap`/`lateDodgeSeconds` if near-misses feel too rare or too common.
+Turn on **`NearMissDetector → Log Evaluations`** (on Player). Every obstacle that got onto your path then logs its result, for example:
+`Car: left path 0.38s before contact (razor<=0.25, close<=0.50), gap at contact 0.61m, speed 13.2m/s (min 10.0) -> Counted Close`.
+Use these logs to adjust `closeEscapeSeconds`, `razorEscapeSeconds` and `minPathOverlap` in `NearMissConfig`.
