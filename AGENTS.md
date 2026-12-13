@@ -18,6 +18,7 @@
    * The world moves (`WorldMover` driven by `WorldSpeedController`).
    * The player steers smoothly along X (`VehicleMovement`) and controls speed (`W` / `S`).
    * Dashboard GPS (`DashboardNavigationSource` / `DashboardNavigationUI`) guides the player through upcoming turns and Y-forks.
+   * **Near-Miss Rewards:** Dodging a real threat with a tight gap at speed (`NearMissDetector` → `NearMissTracker`) pays a capped euro bonus on successful delivery. See `Docs/Sprints/Near_Miss_Rewards.md`.
    * **FOMO Distraction:** `FomoMeter` drains continuously. Holding `Space` raises the phone (`HandController`), plays reels (`ReelsManager`), and refills FOMO at the cost of road visibility.
    * **Navigation & Traffic:** Missing a turn triggers *Recalculating* (`RouteController` + `RoutePlanQueue`), extending the route and applying financial penalties. Colliding with traffic/barricades (`ObstacleSpawner`, `VehicleHealth`) reduces car HP and final reward.
 3. **Evaluation (`DeliveryCompleted` / `DeliveryFailed` / `DaySummary`):**
@@ -40,6 +41,7 @@ Assets/_Game/
 ├── Audio/                 # SFX for engine, collisions, GPS beeps, UI
 ├── Data/
 │   ├── Input/             # InputSystem_Actions (.inputactions and generated C# class)
+│   ├── Gameplay/          # NearMissConfig.asset (near-miss detection & reward tunables)
 │   ├── Orders/            # ScriptableObjects or order definitions
 │   └── Tutorial/          # TutorialStepsConfig.asset (ScriptableObject)
 ├── Materials/             # Interior, screen, road, obstacle, windshield glass materials
@@ -66,8 +68,8 @@ Assets/_Game/
 │   ├── Environment/       # Road/ (EnvironmentSpawner, RoadChunk, RoutePlanQueue, DeliveryFinishLineSpawner, ScrollTexture), Obstacles/ (ObstacleData, ObstacleSpawner, ForkCrashBarrier), Weather/ (WeatherManager, WeatherPreset, AtmosphereWeatherReceiver, RoadWetnessReceiver, VehicleWindshieldWeather, WindshieldRainEffect, WindshieldWiperController)
 │   ├── Navigation/        # RouteController, WorldTurnExecutor, TurnTrigger, DashboardNavigationSource
 │   ├── Phone/             # System/ (PhoneSystem, HandController, ReelsManager, PhoneScreenAccessPolicy), Fomo/ (FomoMeter, FomoPostProcessController, PhoneCameraFocusController), OS/ (PhoneOSController, PhoneInputNavigator, IPhoneNavigable, PhoneDisplay, PhoneClockUI, PhonePopupUI, PhoneUIStyle, NotificationManager, AppIconView, AppTopBar), Apps/ (CourierAppUI, OrderCardView, ShiftPanelUI, DailyGoalWidget, DriverProfileWidget, ShopAppUI, ShopItemView)
-│   ├── Player/            # Vehicle/ (VehicleMovement, VehicleInputReader, VehicleCollisionHandler, VehicleHealth), Visuals/ (SteeringWheelVisual, VehicleBodyRoll, VehicleAudio, VehicleVFX, DashboardGauges), Upgrades/ (CosmeticUpgradeInstaller, CosmeticUpgradeView)
-│   ├── UI/                # HUD/ (GameUIController, DeliveryTimerUI, UIHealthBar, DashboardNavigationUI), Delivery/ (DeliverySummaryUI, DeliveryFailurePanelUI, DeliveryFailedUI, DeliveryExpiredUI), Menus/ (LoadingScreenManager, PauseMenuUI, TutorialUI), Effects/ (ButtonHoverScale, FloatingUI, PhoneActionButton, PulseOutlineColor, UIMouseParallax, VHSOverlay)
+│   ├── Player/            # Vehicle/ (VehicleMovement, VehicleInputReader, VehicleCollisionHandler, VehicleHealth), NearMiss/ (NearMissRules, NearMissScoreKeeper, NearMissConfig, NearMissDetector, NearMissTracker), Visuals/ (SteeringWheelVisual, VehicleBodyRoll, VehicleAudio, VehicleVFX, DashboardGauges), Upgrades/ (CosmeticUpgradeInstaller, CosmeticUpgradeView)
+│   ├── UI/                # HUD/ (GameUIController, DeliveryTimerUI, UIHealthBar, DashboardNavigationUI, NearMissPopupUI), Delivery/ (DeliverySummaryUI, DeliveryFailurePanelUI, DeliveryFailedUI, DeliveryExpiredUI), Menus/ (LoadingScreenManager, PauseMenuUI, TutorialUI), Effects/ (ButtonHoverScale, FloatingUI, PhoneActionButton, PulseOutlineColor, UIMouseParallax, VHSOverlay)
 │   └── _Tests/            # Isolated demo/test scripts
 └── Settings/              # URP assets, post‑process profiles
 ```
