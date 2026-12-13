@@ -16,6 +16,13 @@ public sealed class DeliverySummaryUI : MonoBehaviour
     [SerializeField] private TMP_Text timeTipText;
     [SerializeField] private TMP_Text damageText;
     [SerializeField] private TMP_Text missedTurnsText;
+
+    [Header("Near-Miss Row (Optional)")]
+    [Tooltip("Row hidden when the delivery earned no near-miss bonus.")]
+    [SerializeField] private GameObject nearMissRow;
+    [SerializeField] private TMP_Text nearMissLabelText;
+    [SerializeField] private TMP_Text nearMissText;
+    [SerializeField] private string nearMissLabelFormat = "Near misses x{0}";
     [SerializeField] private TMP_Text netText;
     [SerializeField] private TMP_Text elapsedTimeText;
     [SerializeField] private Button continueButton;
@@ -115,7 +122,15 @@ public sealed class DeliverySummaryUI : MonoBehaviour
         }
 
         PopulateRouteAndReview(result);
+        PopulateNearMissRow(result);
         tallyRoutine = StartCoroutine(Animate(result));
+    }
+    private void PopulateNearMissRow(DeliveryResult result)
+    {
+        bool hasBonus = result.NearMissBonus > 0m;
+        if (nearMissRow != null && nearMissRow.activeSelf != hasBonus) nearMissRow.SetActive(hasBonus);
+        if (nearMissLabelText != null && hasBonus)
+            nearMissLabelText.text = string.Format(CultureInfo.InvariantCulture, nearMissLabelFormat, result.NearMissCount);
     }
     private void PopulateRouteAndReview(DeliveryResult result)
     {
@@ -192,6 +207,7 @@ public sealed class DeliverySummaryUI : MonoBehaviour
         SetMoney(timeTipText, r.TimeTip * t, "+");
         SetMoney(damageText, r.DamagePenalty * t, "−");
         SetMoney(missedTurnsText, r.MissedTurnPenalty * t, "−");
+        if (nearMissText != null) SetMoney(nearMissText, r.NearMissBonus * t, "+");
         SetMoney(netText, r.NetEarnings * t, "");
     }
     private void SetMoney(TMP_Text label, decimal value, string prefix)
