@@ -17,6 +17,19 @@ namespace DoomDriver.Tests
         }
 
         [Test]
+        public void XpCalculator_DefaultRateKeepsRunProgressionPace()
+        {
+            float rate = ReelXpCalculator.DefaultBaseXpPerSecond;
+
+            // Short 4s reel without streak: 4 * 5 * 1.0 = 20 XP
+            Assert.AreEqual(20f, ReelXpCalculator.Calculate(4f, rate, 1.0f, true).FinalXp, 0.01f);
+            // Medium 8s reel without streak: 8 * 5 * 1.25 = 50 XP (exactly one Level 1 -> 2)
+            Assert.AreEqual(50f, ReelXpCalculator.Calculate(8f, rate, 1.0f, true).FinalXp, 0.01f);
+            // Medium reel at max streak x2: 100 XP
+            Assert.AreEqual(100f, ReelXpCalculator.Calculate(8f, rate, 2.0f, true).FinalXp, 0.01f);
+        }
+
+        [Test]
         public void XpCalculator_AppliesDurationLengthStreakAndSeriesBonus()
         {
             // 4s * 10 XP/s * 1.0 (short) * 1.0 (streak) = 40 XP
