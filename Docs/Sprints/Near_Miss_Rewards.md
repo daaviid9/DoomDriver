@@ -52,3 +52,17 @@ Tests (EditMode): `NearMissRulesTests`, `NearMissScoreKeeperTests`, `DeliveryRes
 Turn on **`NearMissDetector → Log Evaluations`** (on Player). Every obstacle that got onto your path then logs its result, for example:
 `Car: left path 0.38s before contact (razor<=0.12, close<=0.25), gap at contact 0.61m, speed 13.2m/s (min 10.0) -> Counted Close`.
 Use these logs to adjust `closeEscapeSeconds`, `razorEscapeSeconds` and `minPathOverlap` in `NearMissConfig`.
+
+## Near-Miss Perks (run-scoped Algorithm Perks)
+
+| Perk | Rarity / Lv | Effect | Asset values |
+|---|---|---|---|
+| **Adrenaline Junkie** | Rare, 3 | Near-miss bonus and the per-delivery cap fraction +25 / 50 / 75 % | `levelValues` = % |
+| **Clip Farming** | Common, 3 | 5 / 10 / 15 XP per near-miss, RAZOR x2 (`RunProgressionManager.GrantXp`) | `levelValues` = XP, `secondaryLevelValues` = RAZOR XP multiplier |
+| **Daredevil** | Epic, 1 | First collision per delivery that hits an active streak does not break it ("STREAK SAVED!"); streak timeout +50 % | `levelValues` = timeout %, `secondaryLevelValues` = shields |
+| **Razor's Edge** | Rare, 2 | RAZOR multiplier +1 / +2 (x2 -> x3 / x4) | `levelValues` = added multiplier |
+
+* `NearMissPerkModifiers` (pure, tested) holds the math; `NearMissPerkSource` reads it from `RunProgressionManager` (missing manager = no perks).
+* `NearMissTracker` re-applies perks on delivery start and on `OnPerksChanged` / `OnProgressionReset`, so a perk drafted mid-delivery applies at once without losing the streak.
+* `NearMissXpGranter` (on Player) grants the Clip Farming XP; the popup shows `+N XP` under the bonus.
+* Setup: **DoomDriver > Gameplay > Near-Miss > 3. Add Near-Miss Perks To Draft Pool** (adds the 4 assets to `perkCatalog` and the XP granter to the car, then saves the scene).

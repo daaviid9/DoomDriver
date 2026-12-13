@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using DoomDriver.Economy;
 using DoomDriver.NearMiss;
+using DoomDriver.Progression;
 using DoomDriver.UI;
 using TMPro;
 using UnityEditor;
@@ -21,6 +22,13 @@ namespace DoomDriver.EditorTools
         private const string FontPath = "Assets/_Game/UI/Fonts/Bruno SDF.asset";
         private const string PopupObjectName = "NearMissPopup";
         private const string SummaryRowName = "NearMissRow";
+        private static readonly string[] NearMissPerkPaths =
+        {
+            "Assets/_Game/Data/Perks/Perk_AdrenalineJunkie.asset",
+            "Assets/_Game/Data/Perks/Perk_ClipFarming.asset",
+            "Assets/_Game/Data/Perks/Perk_Daredevil.asset",
+            "Assets/_Game/Data/Perks/Perk_RazorsEdge.asset",
+        };
 
         [MenuItem("DoomDriver/Gameplay/Near-Miss/1. Wire Near-Miss System In EnviromentScene")]
         public static void WireOpenScene()
@@ -123,6 +131,61 @@ namespace DoomDriver.EditorTools
             {
                 PrefabUtility.UnloadPrefabContents(root);
             }
+        }
+
+        /// <summary>
+        /// Adds the near-miss perks to RunProgressionManager.perkCatalog (append only, existing entries untouched)
+        /// and the Clip Farming XP granter to the player. Requires step 1 (NearMissTracker on the car).
+        /// </summary>
+        [MenuItem("DoomDriver/Gameplay/Near-Miss/3. Add Near-Miss Perks To Draft Pool")]
+        public static void AddNearMissPerks()
+        {
+            if (!EnsureGameSceneOpen()) return;
+
+            var tracker = Object.FindFirstObjectByType<NearMissTracker>(FindObjectsInactive.Include);
+            var progression = Object.FindFirstObjectByType<RunProgressionManager>(FindObjectsInactive.Include);
+            if (tracker == null || progression == null)
+            {
+                Debug.LogError("[NearMissSetupTool] Needs a NearMissTracker (run step 1) and a RunProgressionManager in the scene.");
+                return;
+            }
+
+            var granter = GetOrAdd<NearMissXpGranter>(tracker.gameObject);
+            Assign(granter, "tracker", tracker);
+
+            var so = new SerializedObject(progression);
+            SerializedProperty catalog = so.FindProperty("perkCatalog");
+            int added = 0;
+            foreach (string path in NearMissPerkPaths)
+            {
+                var perk = AssetDatabase.LoadAssetAtPath<RoguelikePerkDefinition>(path);
+                if (perk == null)
+                {
+                    Debug.LogError($"[NearMissSetupTool] {path} could not be loaded. Reimport it, then run again.");
+                    return;
+                }
+
+                if (ContainsReference(catalog, perk)) continue;
+
+                catalog.InsertArrayElementAtIndex(catalog.arraySize);
+                catalog.GetArrayElementAtIndex(catalog.arraySize - 1).objectReferenceValue = perk;
+                added++;
+            }
+
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(progression);
+            EditorSceneManager.MarkSceneDirty(progression.gameObject.scene);
+            EditorSceneManager.SaveScene(progression.gameObject.scene);
+            Debug.Log($"<color=green>[NearMissSetupTool]</color> Added {added} near-miss perk(s) to the draft pool and wired NearMissXpGranter. Scene saved.", progression);
+        }
+
+        private static bool ContainsReference(SerializedProperty array, Object value)
+        {
+            for (int i = 0; i < array.arraySize; i++)
+            {
+                if (array.GetArrayElementAtIndex(i).objectReferenceValue == value) return true;
+            }
+            return false;
         }
 
         /// <summary>Opens the main game scene (asking to save the current one) unless it is already active.</summary>
