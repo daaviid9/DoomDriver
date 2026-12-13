@@ -42,7 +42,7 @@ Tests (EditMode): `NearMissRulesTests`, `NearMissScoreKeeperTests`, `DeliveryRes
 ## Setup in Unity (once)
 
 1. Open `EnviromentScene` and wait for compilation.
-2. **DoomDriver → Gameplay → Near-Miss → 1. Wire Near-Miss System In Open Scene**. This adds `NearMissDetector` and `NearMissTracker` to the car (the object holding `VehicleCollisionHandler`), assigns the config, links `DeliveryRewardCalculator`, and creates `NearMissPopup` on the HUD canvas. Check the Console for warnings, then **save the scene**.
+2. **DoomDriver → Gameplay → Near-Miss → 1. Wire Near-Miss System In EnviromentScene**. This adds `NearMissDetector` and `NearMissTracker` to the car (the object holding `VehicleCollisionHandler`), assigns the config, links `DeliveryRewardCalculator`, and creates `NearMissPopup` on the HUD canvas. Check the Console for warnings, then **save the scene**.
 3. **DoomDriver → Gameplay → Near-Miss → 2. Add Near-Miss Row To Delivery Summary Prefab**. This clones the missed-turns row into `NearMissRow` in `DeliverySummaryPanel.prefab`.
 4. Optionally move or resize `NearMissPopup` on the HUD canvas.
 
