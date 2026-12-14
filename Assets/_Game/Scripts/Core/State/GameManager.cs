@@ -137,7 +137,7 @@ public class GameManager : MonoBehaviour
         var input = rewardInput ?? new DeliveryResult(15m, 0m, 0m, missedPenalty, true);
         if (rewardInput != null && rewardInput.MissedTurnPenalty == 0m && missedPenalty > 0m)
         {
-            input = new DeliveryResult(rewardInput.BaseFee, rewardInput.TimeTip, rewardInput.DamagePenalty, missedPenalty, rewardInput.IsPlaceholder);
+            input = rewardInput.WithMissedTurnPenalty(missedPenalty);
         }
 
         CompletedDelivery = input;

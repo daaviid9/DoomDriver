@@ -59,7 +59,9 @@ namespace DoomDriver.Phone
     /// </summary>
     public static class ReelXpCalculator
     {
-        public const float DefaultBaseXpPerSecond = 10f;
+        // Tuned against the run XP curve (50 XP for Lv 1 -> 2, +25 per level): a 4s reel = 20 XP,
+        // an 8s reel = 50 XP, so reels level about as fast as the old flat 25 XP/reel but reward longer clips.
+        public const float DefaultBaseXpPerSecond = 5f;
         public const float DefaultSeriesCompletionBonusRatio = 0.5f;
 
         /// <summary>
