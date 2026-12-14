@@ -17,6 +17,7 @@ namespace DoomDriver.Environment
         private Material runtimeGlassMaterial;
         private float currentRainIntensity = 0f;
         private float currentRainSpeed = 1f;
+        private float perkRainOcclusionMultiplier = 1f;
         private float accumulatedGlassFlowTime = 0f;
         private float accumulatedSideDownTime = 0f;
         private float accumulatedSideBackTime = 0f;
@@ -82,15 +83,30 @@ namespace DoomDriver.Environment
         {
             currentRainIntensity = state.NormalizedRainIntensity;
             currentRainSpeed = state.RainSpeed;
+            ApplyGlassRainIntensity();
+        }
+
+        /// <summary>
+        /// Scales windshield droplet occlusion (set to 0 by Rain-X Windshield perk).
+        /// </summary>
+        public void SetPerkRainOcclusionMultiplier(float multiplier)
+        {
+            perkRainOcclusionMultiplier = Mathf.Clamp01(multiplier);
+            ApplyGlassRainIntensity();
+        }
+
+        private void ApplyGlassRainIntensity()
+        {
+            float effectiveIntensity = currentRainIntensity * perkRainOcclusionMultiplier;
 
             if (runtimeGlassMaterial != null)
             {
-                runtimeGlassMaterial.SetFloat(RainIntensityPropId, currentRainIntensity);
+                runtimeGlassMaterial.SetFloat(RainIntensityPropId, effectiveIntensity);
             }
 
             if (wiperController != null)
             {
-                wiperController.SetRainIntensity(currentRainIntensity);
+                wiperController.SetRainIntensity(effectiveIntensity);
             }
         }
 

@@ -25,6 +25,12 @@ public class ReelsManager : MonoBehaviour
     [Tooltip("Grace period (seconds) after releasing Space before the Doomscroll Streak resets, giving the player a brief glance at the road.")]
     [SerializeField, Min(0f)] private float streakReleaseGraceSeconds = 0.5f;
 
+    [Header("Optional Bonus Reels (MVP Disabled)")]
+    [Tooltip("Enable rare Viral/Gold reels for bonus XP. Disabled by default for MVP.")]
+    [SerializeField] private bool enableBonusReels = false;
+    [SerializeField, Range(0f, 1f)] private float viralReelChance = 0.1f;
+    [SerializeField, Min(1f)] private float viralReelXpMultiplier = 2.0f;
+
     public float DefaultReelDuration => reelDuration;
     public float NormalizedReelProgress => playbackTracker != null ? playbackTracker.NormalizedProgress : 0f;
     public bool IsPlaybackActive => isActive;
@@ -33,6 +39,9 @@ public class ReelsManager : MonoBehaviour
     public float CurrentLengthTierMultiplier => ReelXpCalculator.GetLengthTierMultiplier(ReelDuration);
     public int CurrentStreakCount => streakTracker != null ? streakTracker.CurrentStreakCount : 0;
     public float StreakXpMultiplier => streakTracker != null ? streakTracker.CurrentMultiplier : 1.0f;
+    public float DefaultStreakReleaseGraceSeconds => defaultStreakReleaseGraceSeconds;
+    public float[] DefaultStreakMultipliers => defaultStreakMultipliers;
+    public bool IsCurrentReelBonus => isCurrentReelBonus;
 
     /// <summary>Fired whenever normalized progress [0..1] of the current reel changes (or resets to 0).</summary>
     public event Action<float> OnReelProgressChanged;
@@ -64,6 +73,9 @@ public class ReelsManager : MonoBehaviour
     /// <summary>Fired when the active delivery ends and reel session state is cleared.</summary>
     public event Action OnSessionReset;
 
+    /// <summary>Optional hook fired when a Viral/Gold bonus reel starts (disabled by default for MVP).</summary>
+    public event Action<bool> OnBonusReelStateChanged;
+
     private ReelPlaybackTracker playbackTracker;
     private DoomscrollStreakTracker streakTracker;
     private float durationScale = 1f;
@@ -75,9 +87,14 @@ public class ReelsManager : MonoBehaviour
     private bool subscribedToMedia;
     private float streakGraceTimer;
     private bool pendingStreakBreak;
+    private float[] defaultStreakMultipliers;
+    private float defaultStreakReleaseGraceSeconds;
+    private bool isCurrentReelBonus;
 
     private void Awake()
     {
+        defaultStreakMultipliers = streakMultipliers != null ? (float[])streakMultipliers.Clone() : DoomscrollStreakTracker.DefaultMultipliers;
+        defaultStreakReleaseGraceSeconds = streakReleaseGraceSeconds;
         EnsureTrackers();
         if (mediaPlayer == null)
             mediaPlayer = GetComponent<ReelMediaPlayer>();
@@ -134,8 +151,19 @@ public class ReelsManager : MonoBehaviour
     {
         currentReelDef = reelDef;
         currentClipBaseDuration = reelDef != null ? reelDef.EffectiveDuration : reelDuration;
+        RollBonusReelState();
         ApplyEffectiveDuration();
         OnClipChanged?.Invoke(reelDef);
+    }
+
+    private void RollBonusReelState()
+    {
+        bool nextBonus = enableBonusReels && viralReelChance > 0f && UnityEngine.Random.value < viralReelChance;
+        if (isCurrentReelBonus != nextBonus)
+        {
+            isCurrentReelBonus = nextBonus;
+            OnBonusReelStateChanged?.Invoke(isCurrentReelBonus);
+        }
     }
 
     private void ApplyEffectiveDuration()
@@ -171,6 +199,18 @@ public class ReelsManager : MonoBehaviour
         streakMultipliers = customMultipliers;
         streakTracker.SetMultipliers(customMultipliers);
         OnStreakChanged?.Invoke(streakTracker.CurrentStreakCount, streakTracker.CurrentMultiplier);
+    }
+
+    public void SetStreakReleaseGraceSeconds(float seconds)
+    {
+        streakReleaseGraceSeconds = Mathf.Max(0f, seconds);
+    }
+
+    public void ResetPerkModifiers()
+    {
+        SetDurationScale(1f);
+        SetStreakMultipliers(defaultStreakMultipliers);
+        SetStreakReleaseGraceSeconds(defaultStreakReleaseGraceSeconds);
     }
 
     public void SetReelDuration(float newDuration)
@@ -330,6 +370,10 @@ public class ReelsManager : MonoBehaviour
             UpdateStreakOnCompletion(withoutInterruption);
 
             float clipMult = currentReelDef != null ? currentReelDef.XpMultiplier : 1f;
+            if (isCurrentReelBonus)
+            {
+                clipMult *= Mathf.Max(1f, viralReelXpMultiplier);
+            }
             string title = currentReelDef != null ? currentReelDef.Title : "Reel";
             string seriesId = currentReelDef != null ? currentReelDef.SeriesId : string.Empty;
             int partIndex = currentReelDef != null ? currentReelDef.PartIndex : 0;

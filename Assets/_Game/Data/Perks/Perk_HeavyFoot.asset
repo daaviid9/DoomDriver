@@ -15,9 +15,9 @@ MonoBehaviour:
   id: HeavyFoot
   perkType: 4
   title: Heavy Foot
-  description: 'Increases vehicle top speed and acceleration by +{0:0}%.'
-  statSummary: '+{0:0}% SPEED & ACCEL'
-  icon: {fileID: 0}
+  description: Increases vehicle top speed and acceleration by +{0:0}%.
+  statSummary: +{0:0}% SPEED & ACCEL
+  icon: {fileID: 21300000, guid: 8903e183fcd553c489353e3705bf7f34, type: 3}
   rarity: {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10011, type: 2}
   maxLevel: 3
   levelValues:

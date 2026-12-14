@@ -1,6 +1,8 @@
 using UnityEngine;
 using DoomDriver.Economy;
+using DoomDriver.Environment;
 using DoomDriver.NearMiss;
+using DoomDriver.Progression;
 
 namespace DoomDriver.Economy
 {
@@ -73,10 +75,13 @@ namespace DoomDriver.Economy
             int lostHp = vehicleHealth != null
                 ? Mathf.Clamp(vehicleHealth.MaxHealth - vehicleHealth.CurrentHealth, 0, vehicleHealth.MaxHealth)
                 : 0;
+            int unabsorbedCollisions = vehicleHealth != null ? vehicleHealth.UnabsorbedCollisionsThisDelivery : 0;
 
             decimal missedPenalty = RouteController.Instance != null ? RouteController.Instance.TotalMissedTurnPenalty : 0m;
             bool isQuotaMet = ShiftManager.Instance != null && ShiftManager.Instance.IsQuotaMet;
             int overtimeBonusPercent = ShiftManager.Instance != null ? ShiftManager.Instance.OvertimeBonusPercent : 0;
+
+            DeliveryRewardModifiers perkModifiers = BuildPerkModifiers(unabsorbedCollisions);
             decimal nearMissBonus = nearMissTracker != null ? nearMissTracker.TotalBonus : 0m;
             int nearMissCount = nearMissTracker != null ? nearMissTracker.NearMissCount : 0;
 
@@ -90,6 +95,7 @@ namespace DoomDriver.Economy
                 missedPenalty,
                 isQuotaMet,
                 overtimeBonusPercent,
+                perkModifiers,
                 nearMissBonus,
                 nearMissCount
             );
@@ -101,6 +107,32 @@ namespace DoomDriver.Economy
                 GameManager.Instance.SetDeliveryReward(result);
                 GameManager.Instance.CompleteDelivery();
             }
+        }
+
+        private static DeliveryRewardModifiers BuildPerkModifiers(int unabsorbedCollisions)
+        {
+            RunProgressionManager progression = RunProgressionManager.Instance;
+            if (progression == null)
+            {
+                return DeliveryRewardModifiers.None;
+            }
+
+            bool isRaining = WeatherManager.Instance != null && WeatherManager.Instance.CurrentState.NormalizedRainIntensity > 0.01f;
+            float rainXTip = progression.GetPerkValue(RoguelikePerkType.RainXWindshield);
+            float hotBagTip = progression.GetPerkValue(RoguelikePerkType.ThermalHotBag);
+            float hotBagFine = progression.GetPerkSecondaryValue(RoguelikePerkType.ThermalHotBag);
+            bool hasVip = progression.HasPerk(RoguelikePerkType.VipExpress);
+            float vipThreshold = hasVip ? progression.GetPerkValue(RoguelikePerkType.VipExpress) : 0f;
+
+            return new DeliveryRewardModifiers(
+                rainXTipBonusPercent: rainXTip,
+                isRaining: isRaining,
+                thermalHotBagTipBonusPercent: hotBagTip,
+                thermalHotBagFinePerCollision: hotBagFine,
+                unabsorbedCollisionCount: unabsorbedCollisions,
+                vipExpressThresholdPercent: vipThreshold,
+                vipExpressTipMultiplier: hasVip ? 2f : 1f
+            );
         }
 
         /// <summary>
@@ -115,12 +147,41 @@ namespace DoomDriver.Economy
             float damagePenaltyPerHp,
             decimal missedTurnPenalty,
             bool isQuotaMet,
+            int overtimeBonusPercent)
+        {
+            return Calculate(
+                order,
+                isOvertime,
+                overtimePenalty,
+                elapsedSeconds,
+                lostHp,
+                damagePenaltyPerHp,
+                missedTurnPenalty,
+                isQuotaMet,
+                overtimeBonusPercent,
+                DeliveryRewardModifiers.None);
+        }
+
+        /// <summary>
+        /// Pure calculation method for delivery rewards and deductions with roguelike perk modifiers (unit-testable).
+        /// </summary>
+        public static DeliveryResult Calculate(
+            DeliveryOrder order,
+            bool isOvertime,
+            float overtimePenalty,
+            float elapsedSeconds,
+            int lostHp,
+            float damagePenaltyPerHp,
+            decimal missedTurnPenalty,
+            bool isQuotaMet,
             int overtimeBonusPercent,
+            DeliveryRewardModifiers perkModifiers,
             decimal nearMissBonus = 0m,
             int nearMissCount = 0)
         {
             decimal basePayout = order != null ? (decimal)order.BasePayout : 15m;
             decimal maxTip = order != null ? (decimal)order.MaxTip : 5m;
+            float timeLimit = order != null ? order.TimeLimit : 45f;
             decimal timeTip = 0m;
             decimal penaltyDecimal = 0m;
 
@@ -133,6 +194,23 @@ namespace DoomDriver.Economy
                     decimal bonusMultiplier = 1m + (overtimeBonusPercent / 100m);
                     timeTip = System.Math.Round(timeTip * bonusMultiplier, 2, System.MidpointRounding.AwayFromZero);
                 }
+
+                if (perkModifiers.IsRaining && perkModifiers.RainXTipBonusPercent > 0f)
+                {
+                    decimal rainMultiplier = 1m + ((decimal)perkModifiers.RainXTipBonusPercent / 100m);
+                    timeTip = System.Math.Round(timeTip * rainMultiplier, 2, System.MidpointRounding.AwayFromZero);
+                }
+
+                if (perkModifiers.ThermalHotBagTipBonusPercent > 0f)
+                {
+                    decimal hotBagMultiplier = 1m + ((decimal)perkModifiers.ThermalHotBagTipBonusPercent / 100m);
+                    timeTip = System.Math.Round(timeTip * hotBagMultiplier, 2, System.MidpointRounding.AwayFromZero);
+                }
+
+                if (RunPerkRules.IsVipExpressEligible(isOvertime, elapsedSeconds, timeLimit, perkModifiers.VipExpressThresholdPercent))
+                {
+                    timeTip = System.Math.Round(timeTip * (decimal)perkModifiers.VipExpressTipMultiplier, 2, System.MidpointRounding.AwayFromZero);
+                }
             }
             else
             {
@@ -140,12 +218,16 @@ namespace DoomDriver.Economy
             }
 
             decimal adjustedBaseFee = System.Math.Max(0m, basePayout - penaltyDecimal);
-            decimal damagePenalty = (decimal)(lostHp * damagePenaltyPerHp);
+            decimal baseDamagePenalty = (decimal)(lostHp * damagePenaltyPerHp);
+            decimal hotBagCollisionFine = RunPerkRules.GetThermalHotBagExtraFine(
+                perkModifiers.UnabsorbedCollisionCount,
+                perkModifiers.ThermalHotBagFinePerCollision);
+            decimal totalDamagePenalty = baseDamagePenalty + hotBagCollisionFine;
 
             return new DeliveryResult(
                 baseFee: adjustedBaseFee,
                 timeTip: timeTip,
-                damagePenalty: damagePenalty,
+                damagePenalty: totalDamagePenalty,
                 missedTurnPenalty: missedTurnPenalty,
                 isPlaceholder: false,
                 elapsedSeconds: elapsedSeconds,

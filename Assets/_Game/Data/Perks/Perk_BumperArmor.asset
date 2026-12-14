@@ -15,9 +15,10 @@ MonoBehaviour:
   id: BumperArmor
   perkType: 9
   title: Bumper Armor
-  description: 'Absorbs {0:0} collision(s) per delivery with zero HP loss and zero speed penalty.'
+  description: Absorbs {0:0} collision(s) per delivery with zero HP loss and zero
+    speed penalty.
   statSummary: '{0:0} FREE CRASH SHIELD'
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: ba855daa693fc904681349c2f7844652, type: 3}
   rarity: {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10012, type: 2}
   maxLevel: 2
   levelValues:

@@ -218,9 +218,11 @@ namespace DoomDriver.Phone
             int delivered = shift != null ? shift.DeliveriesCompletedToday : 0;
             int quota = shift != null ? shift.DailyQuota : 3;
             float earnings = shift != null ? shift.ShiftEarnings : 0f;
-            float bills = DoomDriver.Economy.BillsManager.Instance != null 
-                ? DoomDriver.Economy.BillsManager.Instance.TotalUnpaidDebt 
-                : (shift != null ? shift.DailyBills : 25f);
+            float bills = shift != null
+                ? shift.EffectiveDailyBills
+                : (DoomDriver.Economy.BillsManager.Instance != null
+                    ? DoomDriver.Economy.BillsManager.Instance.TotalUnpaidDebt
+                    : 25f);
             int bonusPercent = shift != null ? shift.OvertimeBonusPercent : 25;
             bool isShiftActive = shift != null && shift.IsShiftActive;
             bool isQuotaMet = shift != null && shift.IsQuotaMet;

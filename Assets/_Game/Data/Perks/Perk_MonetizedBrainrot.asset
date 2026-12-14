@@ -15,9 +15,9 @@ MonoBehaviour:
   id: MonetizedBrainrot
   perkType: 7
   title: Monetized Brainrot
-  description: 'Every completed reel immediately adds +{0:0.00} € to your earnings.'
-  statSummary: '+{0:0.00} € / REEL'
-  icon: {fileID: 0}
+  description: "Every completed reel immediately adds +{0:0.00} \u20AC to your earnings."
+  statSummary: "+{0:0.00} \u20AC / REEL"
+  icon: {fileID: 21300000, guid: e8b59688c1c9b7442b233dd5ff78f1c9, type: 3}
   rarity: {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10012, type: 2}
   maxLevel: 3
   levelValues:

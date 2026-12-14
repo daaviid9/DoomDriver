@@ -1,5 +1,6 @@
 using UnityEngine;
 using System;
+using DoomDriver.Progression;
 
 /// <summary>
 /// Manages the high-level working day and shift lifecycle.
@@ -87,8 +88,21 @@ public class ShiftManager : MonoBehaviour
     public int DailyQuota => dailyQuota;
     public int DeliveriesCompletedToday => deliveriesCompletedToday;
     public float ShiftEarnings => shiftEarnings;
-    public float DailyBills => dailyBills;
-    public float NetShiftIncome => shiftEarnings - dailyBills;
+    public float DailyBills => EffectiveDailyBills;
+    public float RawDailyBills => DoomDriver.Economy.BillsManager.Instance != null
+        ? DoomDriver.Economy.BillsManager.Instance.TotalUnpaidDebt
+        : dailyBills;
+    public float EffectiveDailyBills
+    {
+        get
+        {
+            float discountPercent = RunProgressionManager.Instance != null
+                ? RunProgressionManager.Instance.GetPerkValue(RoguelikePerkType.TaxWriteOff)
+                : 0f;
+            return RunPerkRules.GetDiscountedDailyBills(RawDailyBills, discountPercent);
+        }
+    }
+    public float NetShiftIncome => shiftEarnings - EffectiveDailyBills;
     public float LastBillsPaid => lastBillsPaid;
     public int OvertimeBonusPercent => overtimeBonusPercent;
     public int CareerTotalDeliveries => careerTotalDeliveries;
@@ -212,6 +226,18 @@ public class ShiftManager : MonoBehaviour
     }
 
     /// <summary>
+    /// Records passive/perk shift earnings (e.g. Monetized Brainrot) without consuming a delivery slot.
+    /// </summary>
+    public void RecordBonusEarnings(float amount)
+    {
+        if (amount <= 0f) return;
+
+        shiftEarnings += amount;
+        SaveProgress();
+        OnShiftEarningsChanged?.Invoke(shiftEarnings);
+    }
+
+    /// <summary>
     /// Records a failed delivery (crash or timeout) as a consumed daily shift order slot
     /// without incrementing successful career/run delivery totals or shift earnings.
     /// </summary>
@@ -261,16 +287,17 @@ public class ShiftManager : MonoBehaviour
             dailyBills = DoomDriver.Economy.BillsManager.Instance.TotalUnpaidDebt;
         }
 
-        float walletBalance = WalletManager.Instance != null ? WalletManager.Instance.Balance : dailyBills;
+        float effectiveBills = EffectiveDailyBills;
+        float walletBalance = WalletManager.Instance != null ? WalletManager.Instance.Balance : effectiveBills;
         LastBalanceBeforeBills = walletBalance;
 
-        if (WalletManager.Instance != null && !DoomDriver.Core.ShiftLifecycleRules.CanCoverDailyBills(walletBalance, dailyBills))
+        if (WalletManager.Instance != null && !DoomDriver.Core.ShiftLifecycleRules.CanCoverDailyBills(walletBalance, effectiveBills))
         {
             lastBillsPaid = 0f;
-            LastBankruptcyShortfall = DoomDriver.Core.ShiftLifecycleRules.GetBankruptcyShortfall(walletBalance, dailyBills);
+            LastBankruptcyShortfall = DoomDriver.Core.ShiftLifecycleRules.GetBankruptcyShortfall(walletBalance, effectiveBills);
             SaveProgress();
 
-            Debug.Log($"<color=#EF4444>[ShiftManager]</color> 💸 BANKRUPTCY on Day {currentDay}! Balance €{walletBalance:F2} cannot cover €{dailyBills:F2} daily bills (short by €{LastBankruptcyShortfall:F2}). Triggering RunGameOver.");
+            Debug.Log($"<color=#EF4444>[ShiftManager]</color> 💸 BANKRUPTCY on Day {currentDay}! Balance €{walletBalance:F2} cannot cover €{effectiveBills:F2} daily bills (short by €{LastBankruptcyShortfall:F2}). Triggering RunGameOver.");
 
             if (GameManager.Instance != null)
             {
@@ -285,11 +312,11 @@ public class ShiftManager : MonoBehaviour
         LastBankruptcyShortfall = 0f;
         if (hasBillsManager)
         {
-            Debug.Log($"<color=#F87171>[ShiftManager]</color> Unpaid living expenses/debt at end of shift: €{dailyBills:F2}.");
+            Debug.Log($"<color=#F87171>[ShiftManager]</color> Unpaid living expenses/debt at end of shift: €{effectiveBills:F2} (raw €{dailyBills:F2}).");
         }
-        else if (WalletManager.Instance != null && dailyBills > 0f && WalletManager.Instance.DeductFunds(dailyBills))
+        else if (WalletManager.Instance != null && effectiveBills > 0f && WalletManager.Instance.DeductFunds(effectiveBills))
         {
-            lastBillsPaid = dailyBills;
+            lastBillsPaid = effectiveBills;
         }
 
         SaveProgress();

@@ -15,9 +15,10 @@ MonoBehaviour:
   id: NoPenaltyReroute
   perkType: 3
   title: No-Penalty Reroute
-  description: 'Missing a turn (Recalculating) no longer incurs the -5.00 € reroute fine.'
-  statSummary: '0 € REROUTE FINE'
-  icon: {fileID: 0}
+  description: "Missing a turn (Recalculating) no longer incurs the -5.00 \u20AC
+    reroute fine."
+  statSummary: "0 \u20AC REROUTE FINE"
+  icon: {fileID: 21300000, guid: d005444fd14094341a647573339fb367, type: 3}
   rarity: {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10011, type: 2}
   maxLevel: 1
   levelValues:

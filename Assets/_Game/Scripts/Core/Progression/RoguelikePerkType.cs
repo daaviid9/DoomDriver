@@ -24,7 +24,7 @@ namespace DoomDriver.Progression
         ThermalHotBag = 10,
 
         // Epic
-        PictureInPicture = 11,
+        // 11 retired (PictureInPicture removed)
         AlgorithmOverdrive = 12,
         ConeCrusher = 13,
         TaxWriteOff = 14,

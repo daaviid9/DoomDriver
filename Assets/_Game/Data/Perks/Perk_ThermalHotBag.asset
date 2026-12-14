@@ -15,9 +15,10 @@ MonoBehaviour:
   id: ThermalHotBag
   perkType: 10
   title: Thermal Hot-Bag
-  description: 'Boosts Time Tip payout by +{0:0}%, but collisions add a -{1:0.00} € spilled-food fine.'
-  statSummary: '+{0:0}% TIME TIP'
-  icon: {fileID: 0}
+  description: "Boosts Time Tip payout by +{0:0}%, but collisions add a -{1:0.00}
+    \u20AC spilled-food fine."
+  statSummary: +{0:0}% TIME TIP
+  icon: {fileID: 21300000, guid: 71fc9eabffd3fb940985f92217d80074, type: 3}
   rarity: {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10012, type: 2}
   maxLevel: 2
   levelValues:

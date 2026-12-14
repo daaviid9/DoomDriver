@@ -15,9 +15,9 @@ MonoBehaviour:
   id: FastForwardAlgorithm
   perkType: 6
   title: Fast-Forward Algorithm
-  description: 'Reduces reel watch duration by -{0:0}% for faster XP farming.'
-  statSummary: '-{0:0}% REEL TIME'
-  icon: {fileID: 0}
+  description: Reduces reel watch duration by -{0:0}% for faster XP farming.
+  statSummary: -{0:0}% REEL TIME
+  icon: {fileID: 21300000, guid: 7db7bb5ebb471b848a1a03e653e42f0a, type: 3}
   rarity: {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10012, type: 2}
   maxLevel: 3
   levelValues:

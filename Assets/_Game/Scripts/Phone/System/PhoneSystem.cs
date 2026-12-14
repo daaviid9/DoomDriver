@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -21,6 +22,10 @@ namespace DoomDriver.Phone
         [SerializeField] private FomoPostProcessController postProcessController;
 
         public float FomoValue => fomoMeter != null ? fomoMeter.Value : 100f;
+        public bool IsScrolling => isScrolling;
+        public PhoneMode CurrentMode => currentMode;
+
+        public event Action<bool> OnScrollingStateChanged;
 
         private InputSystem_Actions controls;
         private bool isScrolling = false;
@@ -153,6 +158,7 @@ namespace DoomDriver.Phone
                 if (isScrolling != jumpHeld)
                 {
                     isScrolling = jumpHeld;
+                    OnScrollingStateChanged?.Invoke(isScrolling);
                     ApplyCurrentModeState();
                 }
             }
@@ -168,9 +174,10 @@ namespace DoomDriver.Phone
             bool leavingDelivery = currentMode == PhoneMode.DeliveryActive && mode != PhoneMode.DeliveryActive;
             currentMode = mode;
 
-            if (mode != PhoneMode.DeliveryActive)
+            if (mode != PhoneMode.DeliveryActive && isScrolling)
             {
                 isScrolling = false;
+                OnScrollingStateChanged?.Invoke(false);
             }
 
             if (leavingDelivery || mode != PhoneMode.DeliveryActive)
@@ -194,6 +201,7 @@ namespace DoomDriver.Phone
 
             if (isScrolling == scrolling) return;
             isScrolling = scrolling;
+            OnScrollingStateChanged?.Invoke(isScrolling);
             ApplyCurrentModeState();
         }
 
