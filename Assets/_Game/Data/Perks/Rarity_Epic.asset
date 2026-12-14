@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.Progression.PerkRarityDefinition
   rarityId: epic
   displayName: Epic
-  dropWeight: 100
+  dropWeight: 10
   cardColor: {r: 0.66, g: 0.33, b: 0.97, a: 1}
   frameSprite: {fileID: 0}
   frameStyle: Epic
