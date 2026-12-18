@@ -40,13 +40,24 @@ namespace DoomDriver.Environment
             }
         }
 
-        public void ConfigureFromTurns(float totalDistance, int[] turnSequence, float defaultChunkLength)
+        public const float DefaultMinFinalStraightDistance = 130f;
+
+        public void ConfigureFromTurns(
+            float totalDistance,
+            int[] turnSequence,
+            float defaultChunkLength,
+            float initialLeadDistance = 0f,
+            float minFinalStraightDistance = DefaultMinFinalStraightDistance)
         {
             plannedRouteQueue.Clear();
 
+            float chunkLen = Mathf.Max(1f, defaultChunkLength);
+            float lead = Mathf.Max(0f, initialLeadDistance);
+            float reservedTail = Mathf.Max(chunkLen, minFinalStraightDistance);
+
             if (turnSequence == null || turnSequence.Length == 0)
             {
-                int chunkCount = Mathf.Max(3, Mathf.RoundToInt(totalDistance / defaultChunkLength));
+                int chunkCount = Mathf.Max(3, Mathf.CeilToInt(Mathf.Max(0f, totalDistance - lead) / chunkLen) + 2);
                 for (int i = 0; i < chunkCount; i++)
                 {
                     plannedRouteQueue.Enqueue(RoadChunkType.Straight);
@@ -54,14 +65,39 @@ namespace DoomDriver.Environment
                 return;
             }
 
-            int totalChunks = Mathf.Max(turnSequence.Length * 3, Mathf.RoundToInt(totalDistance / defaultChunkLength));
-            int chunksPerTurn = Mathf.Max(2, totalChunks / (turnSequence.Length + 1));
+            // Ensure the last turn starts at least reservedTail meters before totalDistance
+            // so the intersection, turn maneuver, and post-turn straight runway clear the finish line.
+            float maxLastTurnStartZ = totalDistance - reservedTail;
+            float turnableSpan = maxLastTurnStartZ - lead;
+            int slotsBeforeLastTurn = Mathf.FloorToInt(turnableSpan / chunkLen);
 
-            for (int t = 0; t < turnSequence.Length; t++)
+            int fittedTurns = 0;
+            if (slotsBeforeLastTurn >= 1)
+            {
+                // Each turn needs at least 1 straight chunk before it: k turns require 2k - 1 slots before the last turn starts.
+                int maxPossibleTurns = (slotsBeforeLastTurn + 1) / 2;
+                fittedTurns = Mathf.Min(turnSequence.Length, maxPossibleTurns);
+            }
+
+            if (fittedTurns <= 0)
+            {
+                int fallbackCount = Mathf.Max(3, Mathf.CeilToInt(Mathf.Max(0f, totalDistance - lead) / chunkLen) + 2);
+                for (int i = 0; i < fallbackCount; i++)
+                {
+                    plannedRouteQueue.Enqueue(RoadChunkType.Straight);
+                }
+                return;
+            }
+
+            int chunksPerTurn = Mathf.Max(1, (slotsBeforeLastTurn - (fittedTurns - 1)) / fittedTurns);
+
+            int plannedChunks = 0;
+            for (int t = 0; t < fittedTurns; t++)
             {
                 for (int s = 0; s < chunksPerTurn; s++)
                 {
                     plannedRouteQueue.Enqueue(RoadChunkType.Straight);
+                    plannedChunks++;
                 }
 
                 RoadChunkType turnType = turnSequence[t] switch
@@ -71,12 +107,48 @@ namespace DoomDriver.Environment
                     _ => RoadChunkType.Straight
                 };
                 plannedRouteQueue.Enqueue(turnType);
+                plannedChunks++;
             }
 
-            for (int s = 0; s < chunksPerTurn; s++)
+            int remainingChunksNeeded = Mathf.CeilToInt(Mathf.Max(0f, totalDistance - lead) / chunkLen) - plannedChunks;
+            int minTailChunks = Mathf.CeilToInt(reservedTail / chunkLen);
+            int tailStraightChunks = Mathf.Max(minTailChunks, remainingChunksNeeded) + 2;
+
+            for (int s = 0; s < tailStraightChunks; s++)
             {
                 plannedRouteQueue.Enqueue(RoadChunkType.Straight);
             }
+        }
+
+        public void StripPendingTurns()
+        {
+            if (plannedRouteQueue.Count == 0) return;
+
+            int count = plannedRouteQueue.Count;
+            for (int i = 0; i < count; i++)
+            {
+                plannedRouteQueue.Dequeue();
+                plannedRouteQueue.Enqueue(RoadChunkType.Straight);
+            }
+        }
+
+        public static bool IsIntersectionSpawnSafe(float spawnZ, float finishZ, float minIntersectionToFinishDistance)
+        {
+            return (finishZ - spawnZ) >= minIntersectionToFinishDistance;
+        }
+
+        public static float CalculateClearanceAdjustment(
+            float chunkStartZ,
+            float finishZ,
+            float preIntersectionBuffer,
+            float minIntersectionToFinishDistance)
+        {
+            if (finishZ >= chunkStartZ - preIntersectionBuffer && finishZ < chunkStartZ + minIntersectionToFinishDistance)
+            {
+                return (chunkStartZ + minIntersectionToFinishDistance) - finishZ;
+            }
+
+            return 0f;
         }
 
         public void PrependRecalculationChunks(int extraStraightChunks)
@@ -95,14 +167,18 @@ namespace DoomDriver.Environment
             }
         }
 
-        public RoadChunkType DequeueNext(bool useDebugSequence, int debugStraightsBetweenTurns, RoadChunkType[] debugTurnSequence)
+        public RoadChunkType DequeueNext(
+            bool useDebugSequence,
+            int debugStraightsBetweenTurns,
+            RoadChunkType[] debugTurnSequence,
+            bool allowDebugFallback = true)
         {
             if (plannedRouteQueue.Count > 0)
             {
                 return plannedRouteQueue.Dequeue();
             }
 
-            if (useDebugSequence)
+            if (useDebugSequence && allowDebugFallback)
             {
                 if (currentStraightCounter < debugStraightsBetweenTurns)
                 {

@@ -85,8 +85,18 @@ public class EnvironmentSpawner : MonoBehaviour
         RoadChunkType.YFork
     };
 
+    [Header("Finish Line Clearance")]
+    [Tooltip("Minimum distance (meters) required between the start of any spawned intersection chunk and the delivery finish line so the finish zone never lands on or right after a turn.")]
+    [SerializeField, Min(60f)] private float minIntersectionToFinishDistance = 130f;
+
+    [Tooltip("Safety buffer (meters) before an intersection chunk start where a finish line should also be pushed past the intersection.")]
+    [SerializeField, Min(0f)] private float preIntersectionFinishBuffer = 20f;
+
     private readonly List<GameObject> activeChunks = new List<GameObject>();
     private readonly RoutePlanQueue routePlan = new RoutePlanQueue();
+    private bool isDeliveryRouteActive = false;
+    private bool isInitializingDeliveryRoute = false;
+    private float pendingDeliveryTargetDistance = 0f;
 
     public event System.Action<RoadChunk> OnChunkSpawned;
     public event System.Action<RoadChunk> OnChunkDespawned;
@@ -296,7 +306,7 @@ public class EnvironmentSpawner : MonoBehaviour
         float spawnZ = startZPosition;
         for (int i = 0; i < numberOfChunksOnScreen; i++)
         {
-            RoadChunkType type = (i < 2 || isParkedInLobby) ? RoadChunkType.Straight : GetNextChunkTypeFromQueue();
+            RoadChunkType type = (i < 2 || isParkedInLobby) ? RoadChunkType.Straight : GetNextChunkTypeFromQueue(spawnZ);
             GameObject chunk = SpawnChunk(type, spawnZ);
 
             float length = defaultChunkLength;
@@ -317,7 +327,8 @@ public class EnvironmentSpawner : MonoBehaviour
 
     public void ConfigureRouteFromTurns(float totalDistance, int[] turnSequence)
     {
-        routePlan.ConfigureFromTurns(totalDistance, turnSequence, defaultChunkLength);
+        float initialLeadDistance = Mathf.Max(0f, startZPosition + 2f * defaultChunkLength);
+        routePlan.ConfigureFromTurns(totalDistance, turnSequence, defaultChunkLength, initialLeadDistance, minIntersectionToFinishDistance);
         Debug.Log($"[EnvironmentSpawner] Configured route for distance {totalDistance:F0}m with {turnSequence?.Length ?? 0} turns (Total chunks in queue: {routePlan.Count}).");
     }
 
@@ -387,7 +398,7 @@ public class EnvironmentSpawner : MonoBehaviour
 
         while (activeChunks.Count < numberOfChunksOnScreen)
         {
-            RoadChunkType nextType = GetNextChunkTypeFromQueue();
+            RoadChunkType nextType = GetNextChunkTypeFromQueue(spawnZ);
             GameObject newChunk = SpawnChunk(nextType, spawnZ);
 
             float length = defaultChunkLength;
@@ -420,7 +431,7 @@ public class EnvironmentSpawner : MonoBehaviour
     {
         if (activeChunks.Count == 0)
         {
-            SpawnChunk(GetNextChunkTypeFromQueue(), startZPosition);
+            SpawnChunk(GetNextChunkTypeFromQueue(startZPosition), startZPosition);
             return;
         }
 
@@ -437,12 +448,69 @@ public class EnvironmentSpawner : MonoBehaviour
         float lastChunkLength = (lastRoadChunk != null) ? lastRoadChunk.ChunkLength : defaultChunkLength;
 
         float spawnZ = lastChunkZ + lastChunkLength;
-        SpawnChunk(GetNextChunkTypeFromQueue(), spawnZ);
+        SpawnChunk(GetNextChunkTypeFromQueue(spawnZ), spawnZ);
     }
 
-    private RoadChunkType GetNextChunkTypeFromQueue()
+    private RoadChunkType GetNextChunkTypeFromQueue(float plannedSpawnZ)
     {
-        return routePlan.DequeueNext(useDebugSequence, debugStraightsBetweenTurns, debugTurnSequence);
+        bool isDeliveryActive = isDeliveryRouteActive || (GameManager.Instance != null && GameManager.Instance.CurrentState == GameState.DeliveryActive);
+        RoadChunkType next = routePlan.DequeueNext(useDebugSequence, debugStraightsBetweenTurns, debugTurnSequence, allowDebugFallback: !isDeliveryActive);
+
+        if (isDeliveryActive && next != RoadChunkType.Straight)
+        {
+            float estimatedFinishZ = GetEstimatedFinishZ();
+            if (!RoutePlanQueue.IsIntersectionSpawnSafe(plannedSpawnZ, estimatedFinishZ, minIntersectionToFinishDistance))
+            {
+                routePlan.StripPendingTurns();
+                return RoadChunkType.Straight;
+            }
+        }
+
+        return next;
+    }
+
+    private float GetEstimatedFinishZ()
+    {
+        float carZ = VehicleMovement.Instance != null ? VehicleMovement.Instance.transform.position.z : 0f;
+        float remaining = (DeliveryProgressTracker.Instance != null && !isInitializingDeliveryRoute)
+            ? DeliveryProgressTracker.Instance.RemainingDistance
+            : pendingDeliveryTargetDistance;
+
+        return carZ + Mathf.Max(0f, remaining);
+    }
+
+    /// <summary>
+    /// Checks whether the projected finish line falls on or too close after any already-spawned intersection chunk
+    /// ahead of the car, and returns the extra distance needed to push it onto clean straight road.
+    /// </summary>
+    public bool TryGetFinishLineClearanceAdjustment(float carZ, float remainingDistance, out float extraMetersNeeded)
+    {
+        extraMetersNeeded = 0f;
+        float finishZ = carZ + Mathf.Max(0f, remainingDistance);
+
+        for (int i = 0; i < activeChunks.Count; i++)
+        {
+            GameObject chunkObj = activeChunks[i];
+            if (chunkObj == null || !chunkObj.TryGetComponent<RoadChunk>(out var rc) || !rc.IsIntersection)
+                continue;
+
+            float chunkStartZ = chunkObj.transform.position.z;
+            if (chunkStartZ + rc.IntersectionCenterZ < carZ - rc.TurnTriggerWindow)
+                continue;
+
+            float adjustment = RoutePlanQueue.CalculateClearanceAdjustment(
+                chunkStartZ,
+                finishZ + extraMetersNeeded,
+                preIntersectionFinishBuffer,
+                minIntersectionToFinishDistance);
+
+            if (adjustment > 0f)
+            {
+                extraMetersNeeded += adjustment;
+            }
+        }
+
+        return extraMetersNeeded > 0.01f;
     }
 
     private GameObject SpawnChunk(RoadChunkType type, float spawnZ)
@@ -603,6 +671,9 @@ public class EnvironmentSpawner : MonoBehaviour
 
     private void HandleOrderSelectionReset()
     {
+        isDeliveryRouteActive = false;
+        isInitializingDeliveryRoute = false;
+        pendingDeliveryTargetDistance = 0f;
         routePlan.ResetAll();
         InitializeRoad();
     }
@@ -612,8 +683,18 @@ public class EnvironmentSpawner : MonoBehaviour
         if (DoomDriver.Economy.OrderManager.Instance != null && DoomDriver.Economy.OrderManager.Instance.SelectedOrder != null)
         {
             var order = DoomDriver.Economy.OrderManager.Instance.SelectedOrder;
-            ConfigureRouteFromTurns(order.TotalDistance, order.TurnSequence);
-            InitializeRoad();
+            isDeliveryRouteActive = true;
+            isInitializingDeliveryRoute = true;
+            pendingDeliveryTargetDistance = order.TotalDistance;
+            try
+            {
+                ConfigureRouteFromTurns(order.TotalDistance, order.TurnSequence);
+                InitializeRoad();
+            }
+            finally
+            {
+                isInitializingDeliveryRoute = false;
+            }
             Debug.Log($"[EnvironmentSpawner] Loaded route from selected order '{order.RestaurantName}': {order.TotalDistance:F0}m, {order.TurnCount} turns.");
         }
     }

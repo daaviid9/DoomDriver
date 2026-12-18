@@ -53,8 +53,10 @@ public class DeliveryProgressTracker : MonoBehaviour
 
     private DeliveryOrder currentOrder;
     private bool isMissionActive = false;
+    private bool hasVerifiedFinalClearance = false;
     private float timerRateMultiplier = 1f;
     private const string HighscoreKey = "Highscore";
+    private const float FinishClearanceCheckDistance = 210f;
 
     private void Awake()
     {
@@ -152,6 +154,16 @@ public class DeliveryProgressTracker : MonoBehaviour
             return;
         }
 
+        if (!hasVerifiedFinalClearance && RemainingDistance <= FinishClearanceCheckDistance)
+        {
+            bool turning = EnvironmentSpawner.Instance != null && EnvironmentSpawner.Instance.IsWorldTurnInProgress;
+            if (!turning)
+            {
+                hasVerifiedFinalClearance = true;
+                EnsureFinishLineClearsIntersections();
+            }
+        }
+
         if (currentDistance >= targetDistance)
         {
             Debug.Log($"<color=green>[DeliveryProgressTracker]</color> Target distance reached ({currentDistance:F1} / {targetDistance:F1}m)! Completing delivery.");
@@ -189,6 +201,7 @@ public class DeliveryProgressTracker : MonoBehaviour
         }
 
         isMissionActive = true;
+        hasVerifiedFinalClearance = false;
         OnDistanceUpdated?.Invoke(currentDistance);
         OnDistanceProgressUpdated?.Invoke(currentDistance, targetDistance);
         OnTimeUpdated?.Invoke(deliveryTimeElapsed);
@@ -200,9 +213,24 @@ public class DeliveryProgressTracker : MonoBehaviour
         if (!isMissionActive || extraMeters <= 0f) return;
 
         targetDistance += extraMeters;
+        hasVerifiedFinalClearance = false;
         Debug.Log($"<color=orange>[DeliveryProgressTracker]</color> Route extended by +{extraMeters:F0}m -> New target: {targetDistance:F0}m");
         OnDistanceUpdated?.Invoke(currentDistance);
         OnDistanceProgressUpdated?.Invoke(currentDistance, targetDistance);
+    }
+
+    private void EnsureFinishLineClearsIntersections()
+    {
+        if (EnvironmentSpawner.Instance == null) return;
+
+        float carZ = VehicleMovement.Instance != null ? VehicleMovement.Instance.transform.position.z : 0f;
+        if (EnvironmentSpawner.Instance.TryGetFinishLineClearanceAdjustment(carZ, RemainingDistance, out float extraMeters))
+        {
+            targetDistance += extraMeters;
+            Debug.Log($"<color=cyan>[DeliveryProgressTracker]</color> Extended target by +{extraMeters:F1}m so finish line clears upcoming intersection (new target: {targetDistance:F0}m).");
+            OnDistanceUpdated?.Invoke(currentDistance);
+            OnDistanceProgressUpdated?.Invoke(currentDistance, targetDistance);
+        }
     }
 
     private void HandleMissedTurn(int _)
