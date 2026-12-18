@@ -45,6 +45,14 @@ public class VehicleMovement : MonoBehaviour
     [SerializeField] private float curbSpeedPenalty = 2.5f;
     [SerializeField] private float curbBounceCooldown = 0.5f;
 
+    [Header("Turn Maneuver Visuals")]
+    [SerializeField, Min(0f)] private float forkTurnYaw = 2.0f;
+    [SerializeField, Min(0f)] private float forkTurnRoll = 2.0f;
+    [SerializeField, Range(0f, 1f)] private float forkWheelRatio = 0.45f;
+    [SerializeField, Min(0f)] private float sharpTurnYaw = 4.5f;
+    [SerializeField, Min(0f)] private float sharpTurnRoll = 3.0f;
+    [SerializeField, Range(0f, 1f)] private float sharpWheelRatio = 0.7f;
+
     [Header("Modular Sub-Components")]
     [SerializeField] private VehicleInputReader inputReader;
     [SerializeField] private SteeringWheelVisual steeringWheelVisual;
@@ -277,6 +285,34 @@ public class VehicleMovement : MonoBehaviour
         }
     }
 
+    public void BeginExternalTurnManeuver(bool isFork = false)
+    {
+        if (turnManeuverCoroutine != null)
+        {
+            StopCoroutine(turnManeuverCoroutine);
+            turnManeuverCoroutine = null;
+        }
+        if (easeToCenterCoroutine != null)
+        {
+            StopCoroutine(easeToCenterCoroutine);
+            easeToCenterCoroutine = null;
+        }
+
+        isTurnManeuverActive = true;
+        isManeuvering = true;
+
+        if (!isFork)
+        {
+            OnManeuveringStateChanged?.Invoke(true);
+        }
+    }
+
+    public void UpdateExternalTurnManeuver(float carX, float normalizedProgress, bool isLeft, bool isFork)
+    {
+        if (!isTurnManeuverActive) return;
+        ApplyTurnVisualPose(carX, normalizedProgress, isLeft, isFork);
+    }
+
     public void StartTurnManeuver(DashboardNavigationSource.Maneuver direction, float duration, bool isFork = false)
     {
         if (turnManeuverCoroutine != null)
@@ -304,32 +340,39 @@ public class VehicleMovement : MonoBehaviour
 
         float elapsed = 0f;
         float startX = transform.position.x;
-
         bool isLeft = direction == DashboardNavigationSource.Maneuver.Left || direction == DashboardNavigationSource.Maneuver.ForkLeft;
-        float targetYaw = isFork ? 0f : (isLeft ? -10f : 10f);
-        float targetRoll = isFork ? (isLeft ? 0.5f : -0.5f) : (isLeft ? 2.0f : -2.0f);
-        float maxWheelAngle = steeringWheelVisual != null ? steeringWheelVisual.MaxSteeringAngle : 90f;
-        float targetWheel = isFork
-            ? (isLeft ? -maxWheelAngle * 0.35f : maxWheelAngle * 0.35f)
-            : (isLeft ? -maxWheelAngle * 0.65f : maxWheelAngle * 0.65f);
 
         while (elapsed < duration)
         {
             elapsed += Time.deltaTime;
             float t = Mathf.Clamp01(elapsed / duration);
             float smoothT = Mathf.SmoothStep(0f, 1f, t);
-
             float currentX = Mathf.Lerp(startX, 0f, smoothT);
-            transform.position = new Vector3(currentX, transform.position.y, transform.position.z);
 
-            float apexWeight = Mathf.Sin(t * Mathf.PI);
-            transform.localRotation = Quaternion.Euler(0f, targetYaw * apexWeight, targetRoll * apexWeight);
-            steeringWheelVisual?.SetDirectAngle(targetWheel * apexWeight);
-
+            ApplyTurnVisualPose(currentX, t, isLeft, isFork);
             yield return null;
         }
 
         EndTurnManeuver();
+    }
+
+    private void ApplyTurnVisualPose(float carX, float normalizedProgress, bool isLeft, bool isFork)
+    {
+        float yawMagnitude = isFork ? forkTurnYaw : sharpTurnYaw;
+        float rollMagnitude = isFork ? forkTurnRoll : sharpTurnRoll;
+        float wheelRatio = isFork ? forkWheelRatio : sharpWheelRatio;
+
+        float targetYaw = isLeft ? -yawMagnitude : yawMagnitude;
+        float targetRoll = isLeft ? rollMagnitude : -rollMagnitude;
+        float maxWheelAngle = steeringWheelVisual != null ? steeringWheelVisual.MaxSteeringAngle : 90f;
+        float targetWheel = isLeft ? -maxWheelAngle * wheelRatio : maxWheelAngle * wheelRatio;
+
+        float t = Mathf.Clamp01(normalizedProgress);
+        float apexWeight = Mathf.Sin(Mathf.Pow(t, 0.75f) * Mathf.PI);
+
+        transform.position = new Vector3(carX, transform.position.y, transform.position.z);
+        transform.localRotation = Quaternion.Euler(0f, targetYaw * apexWeight, targetRoll * apexWeight);
+        steeringWheelVisual?.SetDirectAngle(targetWheel * apexWeight);
     }
 
     public void EndTurnManeuver()

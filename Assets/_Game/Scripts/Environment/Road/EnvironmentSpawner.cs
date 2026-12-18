@@ -72,6 +72,9 @@ public class EnvironmentSpawner : MonoBehaviour
     [Tooltip("Global fine-tuning offset in meters for adjusting distance between intersection and the newly spawned road after a turn. Positive moves road further away, negative brings it closer.")]
     [SerializeField] private float branchExitDistanceOffset = 0f;
 
+    [Tooltip("Number of straight preview chunks attached to each branch of an intersection so the road ahead never shows an empty void during turns.")]
+    [SerializeField, Range(1, 5)] private int branchPreviewChunkCount = 3;
+
     [Header("Procedural Route & Testing")]
     [Tooltip("If true, generates a repeating sequence of straights and turns when no delivery order is active.")]
     [SerializeField] private bool useDebugSequence = true;
@@ -93,6 +96,7 @@ public class EnvironmentSpawner : MonoBehaviour
     [SerializeField, Min(0f)] private float preIntersectionFinishBuffer = 20f;
 
     private readonly List<GameObject> activeChunks = new List<GameObject>();
+    private readonly List<GameObject> detachedBranchBuffer = new List<GameObject>(4);
     private readonly RoutePlanQueue routePlan = new RoutePlanQueue();
     private bool isDeliveryRouteActive = false;
     private bool isInitializingDeliveryRoute = false;
@@ -365,30 +369,45 @@ public class EnvironmentSpawner : MonoBehaviour
         if (intersectionChunk == null) return;
 
         float spawnZ;
-        GameObject branchChunk = intersectionChunk.DetachBranchChunk(direction);
+        detachedBranchBuffer.Clear();
+        intersectionChunk.DetachBranchChunks(direction, detachedBranchBuffer);
 
-        if (branchChunk != null)
+        if (detachedBranchBuffer.Count > 0)
         {
-            branchChunk.transform.SetParent(null, true);
+            spawnZ = intersectionChunk.GetBranchExitWorldPosition(direction).z + branchExitDistanceOffset;
 
-            if (!branchChunk.TryGetComponent<WorldMover>(out var mover))
+            for (int i = 0; i < detachedBranchBuffer.Count; i++)
             {
-                mover = branchChunk.AddComponent<WorldMover>();
+                GameObject branchChunk = detachedBranchBuffer[i];
+                if (branchChunk == null) continue;
+
+                branchChunk.transform.SetParent(null, true);
+
+                if (!branchChunk.TryGetComponent<WorldMover>(out var mover))
+                {
+                    mover = branchChunk.AddComponent<WorldMover>();
+                }
+                mover.enabled = true;
+
+                if (!branchChunk.TryGetComponent<RoadChunk>(out var rc))
+                {
+                    rc = branchChunk.AddComponent<RoadChunk>();
+                }
+
+                activeChunks.Add(branchChunk);
+                OnChunkSpawned?.Invoke(rc);
+
+                if (i > 0)
+                {
+                    routePlan.TryConsumeLeadingStraight();
+                }
+
+                float chunkLength = (rc.ChunkLength > 0.1f) ? rc.ChunkLength : defaultChunkLength;
+                spawnZ = branchChunk.transform.position.z + chunkLength;
             }
-            mover.enabled = true;
 
-            if (!branchChunk.TryGetComponent<RoadChunk>(out var rc))
-            {
-                rc = branchChunk.AddComponent<RoadChunk>();
-            }
-
-            activeChunks.Add(branchChunk);
-            OnChunkSpawned?.Invoke(rc);
-
-            float chunkLength = (rc.ChunkLength > 0.1f) ? rc.ChunkLength : defaultChunkLength;
-            spawnZ = branchChunk.transform.position.z + chunkLength;
-
-            Debug.Log($"[EnvironmentSpawner] Promoted {direction} preview branch chunk to active road at Z={branchChunk.transform.position.z:F2}. Next spawn at Z={spawnZ:F2}.");
+            Debug.Log($"[EnvironmentSpawner] Promoted {detachedBranchBuffer.Count} {direction} preview branch chunk(s) to active road. Next spawn at Z={spawnZ:F2}.");
+            detachedBranchBuffer.Clear();
         }
         else
         {
@@ -597,8 +616,7 @@ public class EnvironmentSpawner : MonoBehaviour
 
     private void AttachBranchPreview(RoadChunk intersectionChunk, DashboardNavigationSource.Maneuver direction)
     {
-        GameObject prefab = PickRandomPrefab(straightPrefabs);
-        if (prefab == null) return;
+        if (straightPrefabs == null || straightPrefabs.Length == 0) return;
 
         Vector3 localPos = intersectionChunk.GetBranchExitLocalPosition(direction);
         if (intersectionChunk.ChunkType != RoadChunkType.YFork)
@@ -607,20 +625,34 @@ public class EnvironmentSpawner : MonoBehaviour
         }
 
         Quaternion localRot = intersectionChunk.GetBranchExitLocalRotation(direction);
+        Vector3 localForward = localRot * Vector3.forward;
+        float accumulatedLength = 0f;
+        int previewCount = Mathf.Max(1, branchPreviewChunkCount);
 
-        GameObject previewChunk = Instantiate(prefab, intersectionChunk.transform);
-        previewChunk.name = $"{prefab.name}_Branch_{direction}";
-        previewChunk.transform.localPosition = localPos;
-        previewChunk.transform.localRotation = localRot;
-        previewChunk.transform.localScale = Vector3.one;
-
-        if (previewChunk.TryGetComponent<WorldMover>(out var mover))
+        for (int i = 0; i < previewCount; i++)
         {
-            mover.enabled = false;
-        }
+            GameObject prefab = PickRandomPrefab(straightPrefabs);
+            if (prefab == null) continue;
 
-        previewChunk.tag = "Untagged";
-        intersectionChunk.SetBranchChunk(direction, previewChunk);
+            GameObject previewChunk = Instantiate(prefab, intersectionChunk.transform);
+            previewChunk.name = $"{prefab.name}_Branch_{direction}_{i}";
+            previewChunk.transform.localPosition = localPos + localForward * accumulatedLength;
+            previewChunk.transform.localRotation = localRot;
+            previewChunk.transform.localScale = Vector3.one;
+
+            if (previewChunk.TryGetComponent<WorldMover>(out var mover))
+            {
+                mover.enabled = false;
+            }
+
+            previewChunk.tag = "Untagged";
+            intersectionChunk.AddBranchChunk(direction, previewChunk);
+
+            float segmentLength = previewChunk.TryGetComponent<RoadChunk>(out var previewRoad) && previewRoad.ChunkLength > 0.1f
+                ? previewRoad.ChunkLength
+                : defaultChunkLength;
+            accumulatedLength += segmentLength;
+        }
     }
 
     private GameObject PickPrefabForType(RoadChunkType type)

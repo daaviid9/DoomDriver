@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -79,38 +80,60 @@ public class RoadChunk : MonoBehaviour
     public float TurnDuration { get => turnDuration; set => turnDuration = value; }
 
     // Attached preview road segments for side branches (visible before and during turn maneuver)
-    private GameObject leftBranchChunk;
-    private GameObject rightBranchChunk;
+    private readonly List<GameObject> leftBranchChunks = new List<GameObject>();
+    private readonly List<GameObject> rightBranchChunks = new List<GameObject>();
 
-    public GameObject LeftBranchChunk => leftBranchChunk;
-    public GameObject RightBranchChunk => rightBranchChunk;
+    public GameObject LeftBranchChunk => leftBranchChunks.Count > 0 ? leftBranchChunks[0] : null;
+    public GameObject RightBranchChunk => rightBranchChunks.Count > 0 ? rightBranchChunks[0] : null;
+    public IReadOnlyList<GameObject> LeftBranchChunks => leftBranchChunks;
+    public IReadOnlyList<GameObject> RightBranchChunks => rightBranchChunks;
 
     public void SetBranchChunk(DashboardNavigationSource.Maneuver direction, GameObject chunk)
     {
-        if (direction == DashboardNavigationSource.Maneuver.Left || direction == DashboardNavigationSource.Maneuver.ForkLeft)
-        {
-            leftBranchChunk = chunk;
-        }
-        else if (direction == DashboardNavigationSource.Maneuver.Right || direction == DashboardNavigationSource.Maneuver.ForkRight)
-        {
-            rightBranchChunk = chunk;
-        }
+        List<GameObject> list = GetBranchList(direction);
+        if (list == null) return;
+        list.Clear();
+        if (chunk != null) list.Add(chunk);
+    }
+
+    public void AddBranchChunk(DashboardNavigationSource.Maneuver direction, GameObject chunk)
+    {
+        if (chunk == null) return;
+        GetBranchList(direction)?.Add(chunk);
     }
 
     public GameObject DetachBranchChunk(DashboardNavigationSource.Maneuver direction)
     {
-        GameObject chunk = null;
+        List<GameObject> list = GetBranchList(direction);
+        if (list == null || list.Count == 0) return null;
+
+        GameObject first = list[0];
+        list.RemoveAt(0);
+        return first;
+    }
+
+    public void DetachBranchChunks(DashboardNavigationSource.Maneuver direction, List<GameObject> destination)
+    {
+        if (destination == null) return;
+        List<GameObject> list = GetBranchList(direction);
+        if (list == null || list.Count == 0) return;
+
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i] != null) destination.Add(list[i]);
+        }
+        list.Clear();
+    }
+
+    private List<GameObject> GetBranchList(DashboardNavigationSource.Maneuver direction)
+    {
         if (direction == DashboardNavigationSource.Maneuver.Left || direction == DashboardNavigationSource.Maneuver.ForkLeft)
-        {
-            chunk = leftBranchChunk;
-            leftBranchChunk = null;
-        }
-        else if (direction == DashboardNavigationSource.Maneuver.Right || direction == DashboardNavigationSource.Maneuver.ForkRight)
-        {
-            chunk = rightBranchChunk;
-            rightBranchChunk = null;
-        }
-        return chunk;
+            return leftBranchChunks;
+
+        if (direction == DashboardNavigationSource.Maneuver.Right || direction == DashboardNavigationSource.Maneuver.ForkRight)
+            return rightBranchChunks;
+
+        return null;
     }
 
     private void Awake()

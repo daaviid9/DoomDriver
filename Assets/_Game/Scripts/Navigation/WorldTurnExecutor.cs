@@ -1,14 +1,54 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace DoomDriver.Navigation
 {
     /// <summary>
     /// Executes the physical world pivot turn transition around an intersection chunk.
-    /// Adheres to SoC: handles only the turn animation, chunk pruning/resumption, and vehicle/camera turn cues.
+    /// Rigidly pivots all active road chunks and nearby obstacles together with the intersection
+    /// and rotates the scene's directional light in lockstep so the road never tears under the car.
     /// </summary>
     public class WorldTurnExecutor : MonoBehaviour
     {
+        [Header("Bezier Curve Tuning")]
+        [Tooltip("Distance past intersection center along the Y-fork branch where the turn completes.")]
+        [SerializeField, Min(6f)] private float forkExitDistancePastCenter = 26f;
+
+        [Tooltip("Tangent handle length for Y-fork Cubic Bezier entry/exit smoothness.")]
+        [SerializeField, Min(0.5f)] private float forkCurveHandleLength = 2.5f;
+
+        [Tooltip("Distance past intersection center along a 90-degree branch where the turn completes.")]
+        [SerializeField, Min(6f)] private float sharpExitDistancePastCenter = 20f;
+
+        [Tooltip("Tangent handle length for 90-degree Cubic Bezier entry/exit smoothness.")]
+        [SerializeField, Min(0.5f)] private float sharpCurveHandleLength = 2.5f;
+
+        [Tooltip("Minimum effective forward speed (m/s) used to advance the turn curve if the player brakes mid-turn.")]
+        [SerializeField, Min(2f)] private float minTurnSpeed = 8f;
+
+        [Header("Atmosphere Sync")]
+        [Tooltip("Directional light rotated with the world during turns so sun/moon disc and shadows turn seamlessly. Auto-resolved if empty.")]
+        [SerializeField] private Light directionalLight;
+
+        [SerializeField] private bool rotateDirectionalLightWithWorld = true;
+
+        private struct TurnFollower
+        {
+            public Transform Transform;
+            public WorldMover Mover;
+            public bool WasMoverEnabled;
+            public Vector3 LocalOffsetFromIntersection;
+            public Quaternion LocalRotation;
+        }
+
+        private readonly List<TurnFollower> followers = new List<TurnFollower>(16);
+
+        private void Awake()
+        {
+            ResolveDirectionalLight();
+        }
+
         public void ExecuteTurn(
             RoadChunk intersectionChunk,
             DashboardNavigationSource.Maneuver direction,
@@ -19,6 +59,27 @@ namespace DoomDriver.Navigation
             StartCoroutine(WorldTurnRoutine(intersectionChunk, direction, defaultForkDuration, defaultSharpDuration));
         }
 
+        private void ResolveDirectionalLight()
+        {
+            if (directionalLight != null) return;
+
+            if (RenderSettings.sun != null && RenderSettings.sun.type == LightType.Directional)
+            {
+                directionalLight = RenderSettings.sun;
+                return;
+            }
+
+            Light[] lights = FindObjectsByType<Light>(FindObjectsSortMode.None);
+            for (int i = 0; i < lights.Length; i++)
+            {
+                if (lights[i].type == LightType.Directional)
+                {
+                    directionalLight = lights[i];
+                    return;
+                }
+            }
+        }
+
         private IEnumerator WorldTurnRoutine(
             RoadChunk intersectionChunk,
             DashboardNavigationSource.Maneuver direction,
@@ -26,13 +87,8 @@ namespace DoomDriver.Navigation
             float defaultSharpDuration)
         {
             bool isFork = intersectionChunk.ChunkType == RoadChunkType.YFork;
-            float turnAngle = intersectionChunk.TurnAngle;
-            float fallbackDuration = isFork ? defaultForkDuration : defaultSharpDuration;
-            float duration = intersectionChunk.TurnDuration > 0f ? intersectionChunk.TurnDuration : fallbackDuration;
-
             bool isLeft = direction == DashboardNavigationSource.Maneuver.Left ||
                           direction == DashboardNavigationSource.Maneuver.ForkLeft;
-            float targetAngle = isLeft ? turnAngle : -turnAngle;
 
             if (EnvironmentSpawner.Instance != null)
             {
@@ -42,12 +98,14 @@ namespace DoomDriver.Navigation
 
             if (VehicleMovement.Instance != null)
             {
-                VehicleMovement.Instance.StartTurnManeuver(direction, duration, isFork);
+                VehicleMovement.Instance.BeginExternalTurnManeuver(isFork);
             }
 
             if (!isFork && CameraShake.Instance != null)
             {
-                CameraShake.Instance.Shake(duration * 0.5f, 0.12f);
+                float fallbackDuration = isFork ? defaultForkDuration : defaultSharpDuration;
+                float shakeDur = (intersectionChunk.TurnDuration > 0f ? intersectionChunk.TurnDuration : fallbackDuration) * 0.5f;
+                CameraShake.Instance.Shake(shakeDur, 0.12f);
             }
 
             WorldMover worldMover = intersectionChunk.GetComponent<WorldMover>();
@@ -56,13 +114,39 @@ namespace DoomDriver.Navigation
                 worldMover.enabled = false;
             }
 
-            Vector3 localCenter = new Vector3(0f, 0f, intersectionChunk.IntersectionCenterZ);
-            Vector3 centerWorld = intersectionChunk.transform.TransformPoint(localCenter);
+            Transform intersectionTr = intersectionChunk.transform;
+            Vector3 chunkPos0 = intersectionTr.position;
+            Quaternion initialRot = intersectionTr.rotation;
+            Quaternion invInitialRot = Quaternion.Inverse(initialRot);
 
-            float elapsed = 0f;
+            float startCarX = VehicleMovement.Instance != null ? VehicleMovement.Instance.transform.position.x : 0f;
+            Vector3 entryLocal = invInitialRot * (new Vector3(startCarX, 0f, 0f) - chunkPos0);
+            entryLocal.y = 0f;
 
-            while (elapsed < duration)
+            Vector3 centerLocal = new Vector3(0f, 0f, intersectionChunk.IntersectionCenterZ);
+            Vector3 branchExitLocal = intersectionChunk.GetBranchExitLocalPosition(direction);
+            Vector3 branchDirLocal = branchExitLocal - centerLocal;
+            branchDirLocal.y = 0f;
+
+            float exitDist = isFork ? forkExitDistancePastCenter : sharpExitDistancePastCenter;
+            float handleLen = isFork ? forkCurveHandleLength : sharpCurveHandleLength;
+            float targetWorldAngle = isLeft ? intersectionChunk.TurnAngle : -intersectionChunk.TurnAngle;
+            TurnBezierCurve curve = TurnBezierCurve.BuildForIntersection(entryLocal, centerLocal, branchDirLocal, exitDist, handleLen);
+
+            CollectFollowers(intersectionChunk.gameObject, chunkPos0, invInitialRot);
+
+            float distanceTraveled = 0f;
+            float previousAngle = 0f;
+
+            while (distanceTraveled < curve.ArcLength)
             {
+                if (intersectionChunk == null)
+                {
+                    VehicleMovement.Instance?.EndTurnManeuver();
+                    RestoreFollowers();
+                    yield break;
+                }
+
                 if (PauseController.Instance != null && PauseController.Instance.IsPaused)
                 {
                     yield return null;
@@ -70,53 +154,137 @@ namespace DoomDriver.Navigation
                 }
 
                 float dt = Time.deltaTime;
-                elapsed += dt;
+                float speed = WorldSpeedController.Instance != null
+                    ? Mathf.Max(minTurnSpeed, WorldSpeedController.Instance.CurrentSpeed)
+                    : minTurnSpeed;
+                distanceTraveled = Mathf.Min(curve.ArcLength, distanceTraveled + speed * dt);
 
-                float forwardSpeed = WorldSpeedController.Instance != null ? WorldSpeedController.Instance.CurrentSpeed : 0f;
-                centerWorld.z -= forwardSpeed * dt;
+                float t = Mathf.Clamp01(distanceTraveled / curve.ArcLength);
+                float carWorldX = Mathf.Lerp(startCarX, 0f, Mathf.SmoothStep(0f, 1f, t));
+                float currentAngle = TurnBezierCurve.EvaluateMonotonicWorldAlignmentAngle(t, targetWorldAngle);
+                float deltaAngle = currentAngle - previousAngle;
+                previousAngle = currentAngle;
 
-                float t = Mathf.Clamp01(elapsed / duration);
-                float smoothT = Mathf.SmoothStep(0f, 1f, t);
-                float currentAngle = Mathf.Lerp(0f, targetAngle, smoothT);
-
-                if (intersectionChunk != null)
-                {
-                    Quaternion rot = Quaternion.Euler(0f, currentAngle, 0f);
-                    intersectionChunk.transform.rotation = rot;
-
-                    Vector3 rotOffset = rot * localCenter;
-                    intersectionChunk.transform.position = new Vector3(
-                        0f - rotOffset.x,
-                        centerWorld.y,
-                        centerWorld.z - rotOffset.z
-                    );
-                }
+                ApplyCurvePose(intersectionChunk, chunkPos0.y, initialRot, curve, t, carWorldX, currentAngle);
+                VehicleMovement.Instance?.UpdateExternalTurnManeuver(carWorldX, t, isLeft, isFork);
+                RotateDirectionalLight(deltaAngle);
 
                 yield return null;
             }
 
-            if (intersectionChunk != null)
+            float remainingLightAngle = targetWorldAngle - previousAngle;
+            ApplyCurvePose(intersectionChunk, chunkPos0.y, initialRot, curve, 1f, 0f, targetWorldAngle);
+            RotateDirectionalLight(remainingLightAngle);
+
+            VehicleMovement.Instance?.EndTurnManeuver();
+
+            if (worldMover != null && intersectionChunk != null)
             {
-                Quaternion finalRot = Quaternion.Euler(0f, targetAngle, 0f);
-                intersectionChunk.transform.rotation = finalRot;
-
-                Vector3 finalRotOffset = finalRot * localCenter;
-                intersectionChunk.transform.position = new Vector3(
-                    0f - finalRotOffset.x,
-                    centerWorld.y,
-                    centerWorld.z - finalRotOffset.z
-                );
-
-                if (worldMover != null)
-                {
-                    worldMover.enabled = true;
-                }
+                worldMover.enabled = true;
             }
+            RestoreFollowers();
 
             if (EnvironmentSpawner.Instance != null && intersectionChunk != null)
             {
                 EnvironmentSpawner.Instance.ResumeGenerationAfterTurn(intersectionChunk, direction);
             }
+        }
+
+        private void CollectFollowers(GameObject intersectionObj, Vector3 chunkPos0, Quaternion invInitialRot)
+        {
+            followers.Clear();
+
+            if (EnvironmentSpawner.Instance != null)
+            {
+                IReadOnlyList<GameObject> activeChunks = EnvironmentSpawner.Instance.ActiveChunks;
+                for (int i = 0; i < activeChunks.Count; i++)
+                {
+                    GameObject chunkObj = activeChunks[i];
+                    if (chunkObj == null || chunkObj == intersectionObj) continue;
+                    RegisterFollower(chunkObj, chunkPos0, invInitialRot);
+                }
+            }
+
+            if (ObstacleSpawner.Instance != null)
+            {
+                IReadOnlyList<ObstacleData> activeObstacles = ObstacleSpawner.Instance.ActiveObstacles;
+                for (int i = 0; i < activeObstacles.Count; i++)
+                {
+                    ObstacleData obs = activeObstacles[i];
+                    if (obs == null) continue;
+                    RegisterFollower(obs.gameObject, chunkPos0, invInitialRot);
+                }
+            }
+        }
+
+        private void RegisterFollower(GameObject obj, Vector3 chunkPos0, Quaternion invInitialRot)
+        {
+            Transform tr = obj.transform;
+            WorldMover mover = obj.GetComponent<WorldMover>();
+            bool wasEnabled = mover != null && mover.enabled;
+            if (mover != null)
+            {
+                mover.enabled = false;
+            }
+
+            followers.Add(new TurnFollower
+            {
+                Transform = tr,
+                Mover = mover,
+                WasMoverEnabled = wasEnabled,
+                LocalOffsetFromIntersection = invInitialRot * (tr.position - chunkPos0),
+                LocalRotation = invInitialRot * tr.rotation
+            });
+        }
+
+        private void ApplyCurvePose(
+            RoadChunk intersectionChunk,
+            float baseY,
+            Quaternion initialRot,
+            in TurnBezierCurve curve,
+            float t,
+            float carWorldX,
+            float alignmentAngle)
+        {
+            Quaternion rot = initialRot * Quaternion.Euler(0f, alignmentAngle, 0f);
+            Vector3 pointLocal = curve.EvaluatePosition(t);
+            Vector3 chunkPos = new Vector3(carWorldX, baseY, 0f) - (rot * pointLocal);
+
+            if (intersectionChunk != null)
+            {
+                intersectionChunk.transform.rotation = rot;
+                intersectionChunk.transform.position = chunkPos;
+            }
+
+            for (int i = 0; i < followers.Count; i++)
+            {
+                Transform tr = followers[i].Transform;
+                if (tr == null) continue;
+
+                tr.rotation = rot * followers[i].LocalRotation;
+                tr.position = chunkPos + (rot * followers[i].LocalOffsetFromIntersection);
+            }
+        }
+
+        private void RotateDirectionalLight(float deltaAngle)
+        {
+            if (!rotateDirectionalLightWithWorld || directionalLight == null) return;
+            if (Mathf.Abs(deltaAngle) <= 0.0001f) return;
+
+            directionalLight.transform.Rotate(Vector3.up, deltaAngle, Space.World);
+        }
+
+        private void RestoreFollowers()
+        {
+            for (int i = 0; i < followers.Count; i++)
+            {
+                WorldMover mover = followers[i].Mover;
+                if (mover != null)
+                {
+                    mover.enabled = followers[i].WasMoverEnabled;
+                }
+            }
+            followers.Clear();
         }
     }
 }
