@@ -120,6 +120,16 @@ namespace DoomDriver.Environment
             }
         }
 
+        public bool TryConsumeLeadingStraight()
+        {
+            if (plannedRouteQueue.Count > 0 && plannedRouteQueue.Peek() == RoadChunkType.Straight)
+            {
+                plannedRouteQueue.Dequeue();
+                return true;
+            }
+            return false;
+        }
+
         public void StripPendingTurns()
         {
             if (plannedRouteQueue.Count == 0) return;

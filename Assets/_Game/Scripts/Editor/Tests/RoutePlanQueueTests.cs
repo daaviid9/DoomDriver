@@ -96,6 +96,18 @@ namespace DoomDriver.Tests
         }
 
         [Test]
+        public void TryConsumeLeadingStraight_ConsumesOnlyLeadingStraights()
+        {
+            var queue = new RoutePlanQueue();
+            queue.SetRoute(new[] { RoadChunkType.Straight, RoadChunkType.TurnLeft });
+
+            Assert.IsTrue(queue.TryConsumeLeadingStraight());
+            Assert.IsFalse(queue.TryConsumeLeadingStraight());
+            Assert.AreEqual(1, queue.Count);
+            Assert.AreEqual(RoadChunkType.TurnLeft, queue.DequeueNext(false, 1, null, false));
+        }
+
+        [Test]
         public void IsIntersectionSpawnSafe_AndClearanceAdjustment_ProtectIntersectionZone()
         {
             Assert.IsTrue(RoutePlanQueue.IsIntersectionSpawnSafe(spawnZ: 100f, finishZ: 230f, minIntersectionToFinishDistance: 130f));
