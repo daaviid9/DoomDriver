@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using DoomDriver.Economy;
+using DoomDriver.UI;
 using UnityEngine;
 using UnityEngine.Video;
 
@@ -74,6 +75,8 @@ namespace DoomDriver.Phone
         private VideoPlayer CurrentPlayer => useA ? playerA : playerB;
         private RenderTexture CurrentTexture => useA ? textureA : textureB;
 
+        private float EffectiveReelVolume => reelVolume * MenuAudioAndSaveService.ReelsVolume;
+
         private void Awake()
         {
             if (reelsManager == null)
@@ -144,7 +147,7 @@ namespace DoomDriver.Phone
             if (reelsAudioSource != null)
             {
                 reelsAudioSource.loop = true;
-                reelsAudioSource.volume = reelVolume;
+                reelsAudioSource.volume = EffectiveReelVolume;
                 reelsAudioSource.Pause();
             }
 
@@ -378,7 +381,7 @@ namespace DoomDriver.Phone
                     reelsAudioSource.Stop();
                     reelsAudioSource.clip = null;
                 }
-                reelsAudioSource.volume = reelVolume;
+                reelsAudioSource.volume = EffectiveReelVolume;
                 targetPlayer.audioOutputMode = VideoAudioOutputMode.AudioSource;
                 targetPlayer.EnableAudioTrack(0, true);
                 targetPlayer.SetTargetAudioSource(0, reelsAudioSource);
@@ -390,7 +393,7 @@ namespace DoomDriver.Phone
                 {
                     targetPlayer.EnableAudioTrack(0, true);
                     targetPlayer.SetDirectAudioMute(0, false);
-                    targetPlayer.SetDirectAudioVolume(0, reelVolume);
+                    targetPlayer.SetDirectAudioVolume(0, EffectiveReelVolume);
                 }
             }
             else
@@ -484,7 +487,7 @@ namespace DoomDriver.Phone
             if (restartFromBeginning || reelsAudioSource.clip != targetAudio)
             {
                 reelsAudioSource.clip = targetAudio;
-                reelsAudioSource.volume = reelVolume;
+                reelsAudioSource.volume = EffectiveReelVolume;
                 reelsAudioSource.Play();
             }
             else if (!reelsAudioSource.isPlaying)
