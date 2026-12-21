@@ -12,6 +12,8 @@ GameObject:
   - component: {fileID: 4159468401861730863}
   - component: {fileID: 4513236141718275293}
   - component: {fileID: 2624115172291611424}
+  - component: {fileID: 4637527769872927433}
+  - component: {fileID: 7028904570220512119}
   m_Layer: 0
   m_Name: Obstacle
   m_TagString: Obstacle
@@ -114,3 +116,33 @@ CapsuleCollider:
   m_Height: 2
   m_Direction: 1
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!114 &4637527769872927433
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8814848947192170015}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fda4c87948b4b0745a498e6c0937e739, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WorldMover
+--- !u!114 &7028904570220512119
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8814848947192170015}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbeb99b4dccdda646a5a8c7af1a89f15, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ObstacleData
+  obstacleType: 1
+  damageAmount: 100
+  placement: 2
+  preventConeCrusher: 0
+  engineLoop: {fileID: 0}
+  engineVolume: 0.1

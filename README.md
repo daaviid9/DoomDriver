@@ -19,6 +19,7 @@
 
 ### Controls while testing in the editor:
 - **A / D** or **Left / Right Arrow** – change driving lane (left, centre, right).
+- **F** (gamepad: left shoulder) – flash the high beams; the car ahead makes way if it can.
 - **Space / Jump** – hold to raise the phone, watch reels and recharge the FOMO meter.
 - **Escape** – pause the game (Pause menu).
 

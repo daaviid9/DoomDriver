@@ -12,6 +12,8 @@ GameObject:
   - component: {fileID: 2846116877988712726}
   - component: {fileID: 43777542801466844}
   - component: {fileID: 1735587722645366318}
+  - component: {fileID: 6059525617599281226}
+  - component: {fileID: 3058451547344624090}
   m_Layer: 0
   m_Name: Road_Work_Sign_1
   m_TagString: Untagged
@@ -113,3 +115,33 @@ MeshCollider:
   m_Convex: 1
   m_CookingOptions: 30
   m_Mesh: {fileID: 6011334745799721821, guid: db21c3d9554717548a0cbed9edb0066f, type: 3}
+--- !u!114 &6059525617599281226
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1989318905738134537}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fda4c87948b4b0745a498e6c0937e739, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WorldMover
+--- !u!114 &3058451547344624090
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1989318905738134537}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbeb99b4dccdda646a5a8c7af1a89f15, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ObstacleData
+  obstacleType: 1
+  damageAmount: 100
+  placement: 8
+  preventConeCrusher: 0
+  engineLoop: {fileID: 0}
+  engineVolume: 0.1

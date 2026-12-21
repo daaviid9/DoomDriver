@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
+using DoomDriver.Traffic;
 using UnityEngine;
 
 namespace DoomDriver.NearMiss
 {
     /// <summary>
-    /// Lives on the player vehicle. Watches ObstacleSpawner's tracked obstacles and feeds each one that
+    /// Lives on the player vehicle. Watches the static obstacles and the moving traffic and feeds each one that
     /// gets onto the player's straight-ahead path into a pure NearMissApproach. A near-miss = the obstacle
     /// was on the path (min overlap), the player fully left the path without hitting it, and did so late:
     /// measured in seconds before bumper contact (player front reaches obstacle rear), interpolated between frames.
@@ -26,6 +27,9 @@ namespace DoomDriver.NearMiss
         [Tooltip("Defaults to ObstacleSpawner.Instance.")]
         [SerializeField] private ObstacleSpawner obstacleSpawner;
 
+        [Tooltip("Moving traffic. Without it only static obstacles count.")]
+        [SerializeField] private TrafficManager trafficManager;
+
         [Tooltip("Logs every judged approach with its escape time and the reason it did / did not count. Enable in a development build to tune NearMissConfig.")]
         [SerializeField] private bool logEvaluations;
 
@@ -34,10 +38,7 @@ namespace DoomDriver.NearMiss
         private NearMissDetectionSettings settings;
         private int lastAwardedGroupId = NoGroup;
 
-        // Player body measured from the collider's local size, so body roll / tilt never changes it.
-        private Vector3 bodyCenterOffset;
-        private float bodyHalfWidth;
-        private float bodyHalfLength;
+        private BodyBounds body;
 
         /// <summary>Fired once per dodged threat (or obstacle group) that met the near-miss rules at contact.</summary>
         public event Action<NearMissTier, ObstacleType> OnNearMissDetected;
@@ -55,7 +56,7 @@ namespace DoomDriver.NearMiss
             }
 
             settings = config.ToDetectionSettings();
-            MeasureBody();
+            body = BodyBounds.Measure(bodyCollider);
         }
 
         private void Start()
@@ -74,26 +75,6 @@ namespace DoomDriver.NearMiss
             {
                 GameManager.Instance.OnDeliveryStarted -= ResetState;
             }
-        }
-
-        private void MeasureBody()
-        {
-            Transform body = bodyCollider.transform;
-            Vector3 scale = body.lossyScale;
-
-            if (bodyCollider is BoxCollider box)
-            {
-                bodyCenterOffset = Vector3.Scale(box.center, scale);
-                bodyHalfWidth = Mathf.Abs(box.size.x * scale.x) * 0.5f;
-                bodyHalfLength = Mathf.Abs(box.size.z * scale.z) * 0.5f;
-                return;
-            }
-
-            // shortcut: non-box bodies use their world bounds at Awake (car is upright then); switch to a BoxCollider for roll-proof widths.
-            Bounds bounds = bodyCollider.bounds;
-            bodyCenterOffset = bounds.center - body.position;
-            bodyHalfWidth = bounds.extents.x;
-            bodyHalfLength = bounds.extents.z;
         }
 
         private void ResetState()
@@ -116,11 +97,18 @@ namespace DoomDriver.NearMiss
 
             float speed = WorldSpeedController.Instance != null ? WorldSpeedController.Instance.CurrentSpeed : 0f;
             Vector3 bodyPosition = bodyCollider.transform.position;
-            float playerX = bodyPosition.x + bodyCenterOffset.x;
-            float playerFrontZ = bodyPosition.z + bodyCenterOffset.z + bodyHalfLength;
+            float playerX = bodyPosition.x + body.CenterOffset.x;
+            float playerFrontZ = bodyPosition.z + body.CenterOffset.z + body.HalfLength;
             float now = Time.time;
-            IReadOnlyList<ObstacleData> obstacles = obstacleSpawner.ActiveObstacles;
 
+            TrackAll(obstacleSpawner.ActiveObstacles, playerX, playerFrontZ, speed, now);
+            if (trafficManager != null) TrackAll(trafficManager.ActiveHazards, playerX, playerFrontZ, speed, now);
+
+            PruneStaleApproaches(now);
+        }
+
+        private void TrackAll(IReadOnlyList<ObstacleData> obstacles, float playerX, float playerFrontZ, float speed, float now)
+        {
             for (int i = 0; i < obstacles.Count; i++)
             {
                 ObstacleData obstacle = obstacles[i];
@@ -128,25 +116,24 @@ namespace DoomDriver.NearMiss
 
                 TrackObstacle(obstacle, playerX, playerFrontZ, speed, now);
             }
-
-            PruneStaleApproaches(now);
         }
 
         private void TrackObstacle(ObstacleData obstacle, float playerX, float playerFrontZ, float speed, float now)
         {
             Vector3 center = obstacle.ColliderCenter;
             float bumperGap = NearMissRules.BumperGap(playerFrontZ, center.z - obstacle.LongitudinalHalfExtent);
-            float lateralGap = NearMissRules.LateralGap(playerX, bodyHalfWidth, center.x, obstacle.LateralHalfExtent);
-            int id = obstacle.GetInstanceID();
+            float lateralGap = NearMissRules.LateralGap(playerX, body.HalfWidth, center.x, obstacle.LateralHalfExtent);
+            float closingSpeed = speed - obstacle.ForwardSpeed;
+            int id = obstacle.SpawnId;
 
             if (!approaches.TryGetValue(id, out NearMissApproach approach))
             {
                 // Only obstacles that get onto the player's path are worth tracking.
-                if (!NearMissRules.IsOnPath(settings, bumperGap, speed, lateralGap)) return;
+                if (!NearMissRules.IsOnPath(settings, bumperGap, closingSpeed, lateralGap)) return;
                 approach = new NearMissApproach();
             }
 
-            NearMissEvaluation result = approach.Sample(settings, now, bumperGap, lateralGap, speed);
+            NearMissEvaluation result = approach.Sample(settings, now, bumperGap, lateralGap, speed, closingSpeed, playerX);
             if (!result.IsResolved)
             {
                 approaches[id] = approach;

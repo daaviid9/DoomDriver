@@ -66,7 +66,7 @@ namespace DoomDriver.Core
             else if (keyboard.uKey.wasPressedThisFrame)
             {
                 Debug.Log("<color=red>[DEBUG]</color> U pressed -> Resetting Career to Day 1 (0 orders) and clearing upgrades!");
-                if (ShiftManager.Instance != null) ShiftManager.Instance.ResetCareer();
+                if (ShiftManager.Instance /*  */!= null) ShiftManager.Instance.ResetCareer();
                 if (UpgradeManager.Instance != null) UpgradeManager.Instance.ResetUpgrades();
             }
         }

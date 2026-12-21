@@ -23,7 +23,7 @@ MonoBehaviour:
     IsDrivingStep: 0
   - Step: 3
     Title: DRIVING & GPS
-    Message: "Use <b>A / D</b> (or Left / Right arrows) to steer and <b>W / S</b> to control your speed.\n\nWatch the <b>dashboard GPS</b> for upcoming turns and avoid traffic!"
+    Message: "Use <b>A / D</b> (or Left / Right arrows) to steer and <b>W / S</b> to control your speed.\nPress <b>F</b> to flash your high beams: the car ahead moves over if it can.\n\nWatch the <b>dashboard GPS</b> for upcoming turns and avoid traffic!"
     IsDrivingStep: 1
   - Step: 4
     Title: FIGHTING BOREDOM
