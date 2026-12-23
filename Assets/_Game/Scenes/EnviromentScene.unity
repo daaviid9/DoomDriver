@@ -653,8 +653,8 @@ MonoBehaviour:
   timeLimit: 45
   highscore: 0
   maxOvertimeDuration: 15
-  penaltyPerOvertimeSecond: 0.5
-  missedTurnExtraDistance: 150
+  penaltyPerOvertimeSecond: 0.35
+  missedTurnExtraDistance: 100
 --- !u!114 &194867915
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -8535,8 +8535,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c231a0e1d2d445e899d4c326a22717de, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RouteController
-  penaltyPerMissedTurn: 5
-  recalculationChunks: 3
+  penaltyPerMissedTurn: 3.5
+  recalculationChunks: 2
   recalculatingDuration: 2.5
   forkTurnDuration: 0.5
   sharpTurnDuration: 0.5
@@ -17619,12 +17619,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2ce98db510984a40b304021dba37fc03, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.Economy.DeliveryPenaltyManager
-  crashTowFee: 7
-  crashRepairDeductible: 5
-  crashCancelledOrderFee: 3
-  timeoutUnfulfilledOrderFee: 3
-  timeoutCustomerDelayFee: 2
-  timeoutPlatformCancellationFee: 1
+  crashTowFee: 6
+  crashRepairDeductible: 3.5
+  crashCancelledOrderFee: 2.5
+  timeoutUnfulfilledOrderFee: 4
+  timeoutCustomerDelayFee: 2.5
+  timeoutPlatformCancellationFee: 1.5
 --- !u!114 &2141447639
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -17694,7 +17694,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8eed709226cb6af499bc4feb621f0883, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.Economy.DeliveryRewardCalculator
-  damagePenaltyPerHp: 0.05
+  damagePenaltyPerHp: 0.1
   vehicleHealth: {fileID: 432921404}
   nearMissTracker: {fileID: 432921410}
 --- !u!4 &543450653502753658 stripped

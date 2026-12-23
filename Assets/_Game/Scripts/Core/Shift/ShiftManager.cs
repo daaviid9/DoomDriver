@@ -26,6 +26,7 @@ public class ShiftManager : MonoBehaviour
     private const string KEY_BEST_DAY_REACHED = "DoomDriver_BestDayReached";
     private const string KEY_SHIFT_EARNINGS = "DoomDriver_ShiftEarnings";
     private const string KEY_IS_SHIFT_ACTIVE = "DoomDriver_IsShiftActive";
+    private const string KEY_LAST_BILLS_PAID = "DoomDriver_LastBillsPaid";
 
     // -------------------------------------------------------------------------
     // Serialized Configuration & State
@@ -75,7 +76,7 @@ public class ShiftManager : MonoBehaviour
     [SerializeField] private bool isShiftActive = false;
 
     [Header("Shift Economy")]
-    [Tooltip("Daily living bills & vehicle rent deducted at the end of each shift")]
+    [Tooltip("Fallback daily bills if BillsManager is absent (matches Day 1 base bills: €12 loan + €13 parking).")]
     [SerializeField] private float dailyBills = 25f;
 
     [Tooltip("Overtime tip bonus percentage unlocked once daily quota is met")]
@@ -182,6 +183,7 @@ public class ShiftManager : MonoBehaviour
     public void StartShift()
     {
         isShiftActive = true;
+        lastBillsPaid = 0f;
         quotaCompletionEventFired = IsQuotaMet;
         SaveProgress();
 
@@ -270,7 +272,7 @@ public class ShiftManager : MonoBehaviour
     public void EndShift()
     {
         // Guard against duplicate settlement if already in DaySummary or RunGameOver
-        if (!isShiftActive && GameManager.Instance != null &&
+        if (GameManager.Instance != null &&
             (GameManager.Instance.CurrentState == GameState.DaySummary ||
              GameManager.Instance.CurrentState == GameState.RunGameOver))
         {
@@ -280,7 +282,7 @@ public class ShiftManager : MonoBehaviour
         isShiftActive = false;
         bestDayReached = Mathf.Max(bestDayReached, currentDay);
 
-        // Sync with BillsManager if present so solvency checks evaluate actual unpaid bills
+        // Sync with BillsManager if present so solvency checks and auto-deduction evaluate actual unpaid bills
         bool hasBillsManager = DoomDriver.Economy.BillsManager.Instance != null;
         if (hasBillsManager)
         {
@@ -308,15 +310,24 @@ public class ShiftManager : MonoBehaviour
 
         Debug.Log($"<color=#F87171>[ShiftManager]</color> 🏁 SHIFT ENDED for Day {currentDay}. Finished {deliveriesCompletedToday} orders today with €{shiftEarnings:F2} earned.");
 
+        // Automatically deduct daily bills (with Tax Write-Off applied via EffectiveDailyBills) and settle BillsManager
         lastBillsPaid = 0f;
         LastBankruptcyShortfall = 0f;
-        if (hasBillsManager)
+        if (effectiveBills > 0f && WalletManager.Instance != null)
         {
-            Debug.Log($"<color=#F87171>[ShiftManager]</color> Unpaid living expenses/debt at end of shift: €{effectiveBills:F2} (raw €{dailyBills:F2}).");
+            if (WalletManager.Instance.DeductFunds(effectiveBills))
+            {
+                lastBillsPaid = effectiveBills;
+                if (hasBillsManager)
+                {
+                    DoomDriver.Economy.BillsManager.Instance.MarkAllBillsPaid();
+                }
+                Debug.Log($"<color=#34D399>[ShiftManager]</color> Auto-deducted daily bills: -€{effectiveBills:F2} (raw €{dailyBills:F2}). Remaining wallet: €{WalletManager.Instance.Balance:F2}.");
+            }
         }
-        else if (WalletManager.Instance != null && effectiveBills > 0f && WalletManager.Instance.DeductFunds(effectiveBills))
+        else if (hasBillsManager)
         {
-            lastBillsPaid = effectiveBills;
+            DoomDriver.Economy.BillsManager.Instance.MarkAllBillsPaid();
         }
 
         SaveProgress();
@@ -337,6 +348,7 @@ public class ShiftManager : MonoBehaviour
         bestDayReached = Mathf.Max(bestDayReached, currentDay);
         deliveriesCompletedToday = 0;
         shiftEarnings = 0f;
+        lastBillsPaid = 0f;
         isShiftActive = false;
         quotaCompletionEventFired = false;
         dailyQuota = CalculateDailyQuota(currentDay);
@@ -381,6 +393,7 @@ public class ShiftManager : MonoBehaviour
         PlayerPrefs.SetInt(KEY_BEST_DAY_REACHED, bestDayReached);
         PlayerPrefs.SetFloat(KEY_SHIFT_EARNINGS, shiftEarnings);
         PlayerPrefs.SetInt(KEY_IS_SHIFT_ACTIVE, isShiftActive ? 1 : 0);
+        PlayerPrefs.SetFloat(KEY_LAST_BILLS_PAID, lastBillsPaid);
         PlayerPrefs.Save();
     }
 
@@ -399,6 +412,7 @@ public class ShiftManager : MonoBehaviour
         bestDayReached = Mathf.Max(currentDay, PlayerPrefs.GetInt(KEY_BEST_DAY_REACHED, currentDay));
         shiftEarnings = PlayerPrefs.GetFloat(KEY_SHIFT_EARNINGS, 0f);
         isShiftActive = PlayerPrefs.GetInt(KEY_IS_SHIFT_ACTIVE, 0) == 1;
+        lastBillsPaid = PlayerPrefs.GetFloat(KEY_LAST_BILLS_PAID, 0f);
 
         quotaCompletionEventFired = IsQuotaMet;
     }
@@ -444,6 +458,7 @@ public class ShiftManager : MonoBehaviour
         PlayerPrefs.DeleteKey(KEY_BEST_DAY_REACHED);
         PlayerPrefs.DeleteKey(KEY_SHIFT_EARNINGS);
         PlayerPrefs.DeleteKey(KEY_IS_SHIFT_ACTIVE);
+        PlayerPrefs.DeleteKey(KEY_LAST_BILLS_PAID);
         PlayerPrefs.Save();
 
         if (DoomDriver.Economy.BillsManager.Instance != null)

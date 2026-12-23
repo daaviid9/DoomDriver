@@ -28,25 +28,25 @@ namespace DoomDriver.Economy
             private set => _instance = value;
         }
 
-        [Header("Vehicle Crash Penalties (EUR)")]
-        [Tooltip("Flatbed tow truck fee")]
-        [SerializeField] private float crashTowFee = 7.00f;
+        [Header("Vehicle Crash Penalties — Medium Baseline (EUR)")]
+        [Tooltip("Flatbed tow truck fee (Medium baseline; Easy ~0.67x, Hard ~1.5x)")]
+        [SerializeField] private float crashTowFee = 6.00f;
 
-        [Tooltip("Fleet insurance deductible for repair")]
-        [SerializeField] private float crashRepairDeductible = 5.00f;
+        [Tooltip("Fleet insurance deductible for repair (Medium baseline)")]
+        [SerializeField] private float crashRepairDeductible = 3.50f;
 
-        [Tooltip("Penalty for cancelled food order")]
-        [SerializeField] private float crashCancelledOrderFee = 3.00f;
+        [Tooltip("Penalty for cancelled food order (Medium baseline)")]
+        [SerializeField] private float crashCancelledOrderFee = 2.50f;
 
-        [Header("Timeout / Delay Penalties (EUR)")]
-        [Tooltip("Penalty charged by platform for unfulfilled delivery order")]
-        [SerializeField] private float timeoutUnfulfilledOrderFee = 3.00f;
+        [Header("Timeout / Delay Penalties — Medium Baseline (EUR)")]
+        [Tooltip("Penalty charged by platform for unfulfilled delivery order (Medium baseline)")]
+        [SerializeField] private float timeoutUnfulfilledOrderFee = 4.00f;
 
-        [Tooltip("Compensation refunded to customer for excessive delay")]
-        [SerializeField] private float timeoutCustomerDelayFee = 2.00f;
+        [Tooltip("Compensation refunded to customer for excessive delay (Medium baseline)")]
+        [SerializeField] private float timeoutCustomerDelayFee = 2.50f;
 
-        [Tooltip("Courier platform service cancellation fee")]
-        [SerializeField] private float timeoutPlatformCancellationFee = 1.00f;
+        [Tooltip("Courier platform service cancellation fee (Medium baseline)")]
+        [SerializeField] private float timeoutPlatformCancellationFee = 1.50f;
 
         /// <summary>
         /// Raised when penalties are settled and deducted from the wallet.
@@ -87,31 +87,67 @@ namespace DoomDriver.Economy
         }
 
         /// <summary>
-        /// Calculates itemized penalties based on failure reason, deducts total from WalletManager,
-        /// and broadcasts the settled result.
+        /// Pure calculation helper scaling failure penalties fairly by order difficulty
+        /// (Easy: €8 crash / €5 timeout, Medium: €12 / €8, Hard: €18 / €11 with defaults).
         /// </summary>
-        private void SettleFailure(FailureReason reason)
+        public static DeliveryFailureResult CalculateFailureResult(FailureReason reason, DifficultyLevel difficulty)
         {
-            float fee1 = 0f;
-            float fee2 = 0f;
-            float fee3 = 0f;
-
             switch (reason)
             {
                 case FailureReason.VehicleCrash:
-                    fee1 = crashTowFee;
-                    fee2 = crashRepairDeductible;
-                    fee3 = crashCancelledOrderFee;
-                    break;
+                    return difficulty switch
+                    {
+                        DifficultyLevel.Easy => new DeliveryFailureResult(reason, 4.00f, 2.50f, 1.50f),
+                        DifficultyLevel.Hard => new DeliveryFailureResult(reason, 9.00f, 5.50f, 3.50f),
+                        _ => new DeliveryFailureResult(reason, 6.00f, 3.50f, 2.50f)
+                    };
 
                 case FailureReason.TimeExpired:
-                    fee1 = timeoutUnfulfilledOrderFee;
-                    fee2 = timeoutCustomerDelayFee;
-                    fee3 = timeoutPlatformCancellationFee;
-                    break;
-            }
+                    return difficulty switch
+                    {
+                        DifficultyLevel.Easy => new DeliveryFailureResult(reason, 2.50f, 1.50f, 1.00f),
+                        DifficultyLevel.Hard => new DeliveryFailureResult(reason, 5.50f, 3.50f, 2.00f),
+                        _ => new DeliveryFailureResult(reason, 4.00f, 2.50f, 1.50f)
+                    };
 
-            LatestResult = new DeliveryFailureResult(reason, fee1, fee2, fee3);
+                default:
+                    return new DeliveryFailureResult(reason, 0f, 0f, 0f);
+            }
+        }
+
+        /// <summary>
+        /// Calculates itemized penalties based on failure reason and active order difficulty,
+        /// deducts total from WalletManager, and broadcasts the settled result.
+        /// </summary>
+        private void SettleFailure(FailureReason reason)
+        {
+            if (OrderManager.Instance != null && OrderManager.Instance.SelectedOrder != null)
+            {
+                LatestResult = CalculateFailureResult(reason, OrderManager.Instance.SelectedOrder.Difficulty);
+            }
+            else
+            {
+                float fee1 = 0f;
+                float fee2 = 0f;
+                float fee3 = 0f;
+
+                switch (reason)
+                {
+                    case FailureReason.VehicleCrash:
+                        fee1 = crashTowFee;
+                        fee2 = crashRepairDeductible;
+                        fee3 = crashCancelledOrderFee;
+                        break;
+
+                    case FailureReason.TimeExpired:
+                        fee1 = timeoutUnfulfilledOrderFee;
+                        fee2 = timeoutCustomerDelayFee;
+                        fee3 = timeoutPlatformCancellationFee;
+                        break;
+                }
+
+                LatestResult = new DeliveryFailureResult(reason, fee1, fee2, fee3);
+            }
 
             if (WalletManager.Instance != null && LatestResult.TotalPenalty > 0f)
             {

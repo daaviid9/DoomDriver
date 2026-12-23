@@ -15,7 +15,10 @@ namespace DoomDriver.Economy
     {
         [Header("Penalty Settings")]
         [Tooltip("Amount deducted per vehicle HP lost upon delivery.")]
-        [SerializeField] private float damagePenaltyPerHp = 0.05f;
+        [SerializeField] private float damagePenaltyPerHp = 0.10f;
+
+        public const float OvertimeTipGraceSeconds = 2.5f;
+        public const float OvertimeTipDecaySeconds = 10.0f;
 
         [Header("Optional Scene Reference")]
         [SerializeField] private VehicleHealth vehicleHealth;
@@ -75,6 +78,7 @@ namespace DoomDriver.Economy
             int lostHp = vehicleHealth != null
                 ? Mathf.Clamp(vehicleHealth.MaxHealth - vehicleHealth.CurrentHealth, 0, vehicleHealth.MaxHealth)
                 : 0;
+            int maxPenalizedHp = vehicleHealth != null ? vehicleHealth.BaseMaxHealth : 100;
             int unabsorbedCollisions = vehicleHealth != null ? vehicleHealth.UnabsorbedCollisionsThisDelivery : 0;
 
             decimal missedPenalty = RouteController.Instance != null ? RouteController.Instance.TotalMissedTurnPenalty : 0m;
@@ -97,7 +101,8 @@ namespace DoomDriver.Economy
                 overtimeBonusPercent,
                 perkModifiers,
                 nearMissBonus,
-                nearMissCount
+                nearMissCount,
+                maxPenalizedHp
             );
 
             Debug.Log($"<color=green>[DeliveryRewardCalculator]</color> Delivery Succeeded! Base: {result.BaseFee:F2}€, Tip: {result.TimeTip:F2}€, Damage: -{result.DamagePenalty:F2}€, Missed: -{result.MissedTurnPenalty:F2}€, NearMiss: +{result.NearMissBonus:F2}€ ({result.NearMissCount}x), Net: {result.NetEarnings:F2}€");
@@ -177,7 +182,8 @@ namespace DoomDriver.Economy
             int overtimeBonusPercent,
             DeliveryRewardModifiers perkModifiers,
             decimal nearMissBonus = 0m,
-            int nearMissCount = 0)
+            int nearMissCount = 0,
+            int maxPenalizedHp = 100)
         {
             decimal basePayout = order != null ? (decimal)order.BasePayout : 15m;
             decimal maxTip = order != null ? (decimal)order.MaxTip : 5m;
@@ -187,38 +193,54 @@ namespace DoomDriver.Economy
 
             if (!isOvertime)
             {
-                timeTip = maxTip;
+                // Additive tip bonus stacking prevents runaway 4.3x multiplicative payouts.
+                decimal bonusPercent = 0m;
 
                 if (isQuotaMet && overtimeBonusPercent > 0)
                 {
-                    decimal bonusMultiplier = 1m + (overtimeBonusPercent / 100m);
-                    timeTip = System.Math.Round(timeTip * bonusMultiplier, 2, System.MidpointRounding.AwayFromZero);
+                    bonusPercent += overtimeBonusPercent;
                 }
 
                 if (perkModifiers.IsRaining && perkModifiers.RainXTipBonusPercent > 0f)
                 {
-                    decimal rainMultiplier = 1m + ((decimal)perkModifiers.RainXTipBonusPercent / 100m);
-                    timeTip = System.Math.Round(timeTip * rainMultiplier, 2, System.MidpointRounding.AwayFromZero);
+                    bonusPercent += (decimal)perkModifiers.RainXTipBonusPercent;
                 }
 
                 if (perkModifiers.ThermalHotBagTipBonusPercent > 0f)
                 {
-                    decimal hotBagMultiplier = 1m + ((decimal)perkModifiers.ThermalHotBagTipBonusPercent / 100m);
-                    timeTip = System.Math.Round(timeTip * hotBagMultiplier, 2, System.MidpointRounding.AwayFromZero);
+                    bonusPercent += (decimal)perkModifiers.ThermalHotBagTipBonusPercent;
                 }
 
                 if (RunPerkRules.IsVipExpressEligible(isOvertime, elapsedSeconds, timeLimit, perkModifiers.VipExpressThresholdPercent))
                 {
-                    timeTip = System.Math.Round(timeTip * (decimal)perkModifiers.VipExpressTipMultiplier, 2, System.MidpointRounding.AwayFromZero);
+                    bonusPercent += (decimal)((perkModifiers.VipExpressTipMultiplier - 1f) * 100f);
                 }
+
+                timeTip = System.Math.Round(maxTip * (1m + bonusPercent / 100m), 2, System.MidpointRounding.AwayFromZero);
             }
             else
             {
                 penaltyDecimal = (decimal)overtimePenalty;
+                // Smooth overtime tip decay: short grace window on base tip, then linear drop to 0 (no bonus multipliers).
+                if (elapsedSeconds > timeLimit)
+                {
+                    float overtimeSeconds = elapsedSeconds - timeLimit;
+                    if (overtimeSeconds <= OvertimeTipGraceSeconds)
+                    {
+                        timeTip = maxTip;
+                    }
+                    else if (overtimeSeconds < OvertimeTipGraceSeconds + OvertimeTipDecaySeconds)
+                    {
+                        float t = (overtimeSeconds - OvertimeTipGraceSeconds) / OvertimeTipDecaySeconds;
+                        timeTip = System.Math.Round(maxTip * (decimal)(1f - t), 2, System.MidpointRounding.AwayFromZero);
+                    }
+                }
             }
 
             decimal adjustedBaseFee = System.Math.Max(0m, basePayout - penaltyDecimal);
-            decimal baseDamagePenalty = (decimal)(lostHp * damagePenaltyPerHp);
+            // Cap penalized HP to base vehicle Max HP so defensive Max HP perks (Reinforced Frame) never raise damage fines.
+            int penalizedHp = maxPenalizedHp > 0 ? System.Math.Min(System.Math.Max(0, lostHp), maxPenalizedHp) : System.Math.Max(0, lostHp);
+            decimal baseDamagePenalty = (decimal)(penalizedHp * damagePenaltyPerHp);
             decimal hotBagCollisionFine = RunPerkRules.GetThermalHotBagExtraFine(
                 perkModifiers.UnabsorbedCollisionCount,
                 perkModifiers.ThermalHotBagFinePerCollision);

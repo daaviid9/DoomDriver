@@ -21,10 +21,10 @@ public class DeliveryProgressTracker : MonoBehaviour
     [SerializeField] private float maxOvertimeDuration = 0f;
 
     [Tooltip("Amount deducted from base payout per second of overtime.")]
-    [SerializeField] private float penaltyPerOvertimeSecond = 0.5f;
+    [SerializeField] private float penaltyPerOvertimeSecond = 0.35f;
 
     [Tooltip("Extra route distance (in meters) added when the player misses a turn.")]
-    [SerializeField] private float missedTurnExtraDistance = 150f;
+    [SerializeField] private float missedTurnExtraDistance = 100f;
 
     public float CurrentDistance => currentDistance;
     public float TargetDistance => targetDistance;

@@ -17105,6 +17105,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: App_Bank
       objectReference: {fileID: 0}
+    - target: {fileID: 6686984847819825668, guid: b8be5b7c45b8398408b149ef144f57a6, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 7144582799865811746, guid: b8be5b7c45b8398408b149ef144f57a6, type: 3}
       propertyPath: m_AnchorMax.y
       value: 0
