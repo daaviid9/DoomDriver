@@ -3,9 +3,9 @@ using UnityEngine;
 namespace DoomDriver.Economy
 {
     /// <summary>
-    /// Static shop definition of one courier upgrade (name, price, icon, effect type).
-    /// Runtime ownership is NOT stored on the asset (assets are read-only in builds);
-    /// it lives in UpgradeManager and is exposed here through IsPurchased.
+    /// Static shop definition of one permanent Doom Garage upgrade or cosmetic.
+    /// Supports single-purchase cosmetics (maxTier = 1) and tiered permanent stat upgrades (maxTier = 3).
+    /// Runtime ownership/tier lives in UpgradeManager.
     /// Assets placed in a Resources/Upgrades folder are picked up automatically by UpgradeManager.
     /// </summary>
     [CreateAssetMenu(fileName = "CourierUpgradeItem", menuName = "DoomDriver/Courier Upgrade Item")]
@@ -17,7 +17,17 @@ namespace DoomDriver.Economy
         [SerializeField] private Sprite icon;
         [SerializeField] private UpgradeType upgradeType;
 
-        [Tooltip("Consumables are bought per charge and used up (e.g. Energy Shot). Others are bought once and kept forever.")]
+        [Header("Tiered Meta-Upgrade Settings")]
+        [Tooltip("1 for cosmetics/single-purchase items; 3 for Tier 1–3 permanent stat upgrades.")]
+        [SerializeField, Min(1)] private int maxTier = 1;
+
+        [Tooltip("Optional explicit price per tier (index 0 = Tier 1, index 1 = Tier 2, index 2 = Tier 3). Falls back to Price if empty.")]
+        [SerializeField] private float[] tierPrices = System.Array.Empty<float>();
+
+        [Tooltip("Per-tier stat increment (e.g. +5% speed, +8% steering, +10 Max HP, -8% FOMO drain).")]
+        [SerializeField] private float effectValuePerTier = 0f;
+
+        [Tooltip("Legacy consumable flag retained for asset compatibility; Doom Garage items are permanent.")]
         [SerializeField] private bool isConsumable;
 
         public string Name => displayName;
@@ -25,10 +35,26 @@ namespace DoomDriver.Economy
         public float Price => price;
         public Sprite Icon => icon;
         public UpgradeType UpgradeType => upgradeType;
+        public int MaxTier => Mathf.Max(1, maxTier);
+        public float EffectValuePerTier => effectValuePerTier;
         public bool IsConsumable => isConsumable;
 
         /// <summary>
-        /// True when the player owns this upgrade (or holds at least one charge of a consumable).
+        /// Returns the price to purchase <paramref name="nextTier"/> (1-based).
+        /// </summary>
+        public float GetPriceForTier(int nextTier)
+        {
+            if (tierPrices != null && tierPrices.Length > 0)
+            {
+                int index = Mathf.Clamp(nextTier - 1, 0, tierPrices.Length - 1);
+                return Mathf.Max(0f, tierPrices[index]);
+            }
+
+            return Mathf.Max(0f, price);
+        }
+
+        /// <summary>
+        /// True when the player owns at least Tier 1 of this upgrade.
         /// </summary>
         public bool IsPurchased => UpgradeManager.Instance != null && UpgradeManager.Instance.IsOwned(upgradeType);
     }

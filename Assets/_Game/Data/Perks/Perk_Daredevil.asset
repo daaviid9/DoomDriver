@@ -18,7 +18,7 @@ MonoBehaviour:
   description: 'Your first collision each delivery does not break the near-miss streak, and streaks last +{0:0}% longer.'
   statSummary: 'STREAK SHIELD +{0:0}% TIME'
   icon: {fileID: 0}
-  rarity: {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10013, type: 2}
+  rarity: {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10012, type: 2}
   maxLevel: 1
   levelValues:
   - 50

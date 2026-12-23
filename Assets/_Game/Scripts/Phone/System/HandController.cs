@@ -1,5 +1,4 @@
 using UnityEngine;
-using DoomDriver.Economy;
 
 public class HandController : MonoBehaviour
 {
@@ -29,12 +28,6 @@ public class HandController : MonoBehaviour
     {
         isRaised = raised;
     }
-
-    // Phone Mount upgrade steadies the phone in hand.
-    private static float GetSwayMultiplier()
-    {
-        return UpgradeManager.Instance != null ? UpgradeManager.Instance.PhoneShakeMultiplier : 1f;
-    }
     
     void Start()
     {
@@ -55,7 +48,7 @@ public class HandController : MonoBehaviour
         
         if (enableSway && easedT > 0.5f)
         {
-            float swayStrength = (easedT - 0.5f) * 2f * GetSwayMultiplier();
+            float swayStrength = (easedT - 0.5f) * 2f;
             swayOffset.x = Mathf.Sin(Time.time * swaySpeed) * swayAmount * swayStrength;
             swayOffset.y = Mathf.Cos(Time.time * swaySpeed * 0.7f) * swayAmount * 0.5f * swayStrength;
             pos += swayOffset;

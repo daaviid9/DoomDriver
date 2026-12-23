@@ -125,18 +125,21 @@ namespace DoomDriver.Economy
             bool isRaining = WeatherManager.Instance != null && WeatherManager.Instance.CurrentState.NormalizedRainIntensity > 0.01f;
             float rainXTip = progression.GetPerkValue(RoguelikePerkType.RainXWindshield);
             float hotBagTip = progression.GetPerkValue(RoguelikePerkType.ThermalHotBag);
-            float hotBagFine = progression.GetPerkSecondaryValue(RoguelikePerkType.ThermalHotBag);
+            float hotBagFinePercent = progression.GetPerkSecondaryValue(RoguelikePerkType.ThermalHotBag);
             bool hasVip = progression.HasPerk(RoguelikePerkType.VipExpress);
             float vipThreshold = hasVip ? progression.GetPerkValue(RoguelikePerkType.VipExpress) : 0f;
+            float frameDiscount = progression.GetPerkLevel(RoguelikePerkType.ReinforcedFrame) * 10f;
 
             return new DeliveryRewardModifiers(
                 rainXTipBonusPercent: rainXTip,
                 isRaining: isRaining,
                 thermalHotBagTipBonusPercent: hotBagTip,
-                thermalHotBagFinePerCollision: hotBagFine,
+                thermalHotBagFinePerCollision: 0f,
                 unabsorbedCollisionCount: unabsorbedCollisions,
                 vipExpressThresholdPercent: vipThreshold,
-                vipExpressTipMultiplier: hasVip ? 2f : 1f
+                vipExpressTipMultiplier: hasVip ? 2f : 1f,
+                thermalHotBagFinePercentPerCollision: hotBagFinePercent,
+                reinforcedFrameDamageDiscountPercent: frameDiscount
             );
         }
 
@@ -241,9 +244,20 @@ namespace DoomDriver.Economy
             // Cap penalized HP to base vehicle Max HP so defensive Max HP perks (Reinforced Frame) never raise damage fines.
             int penalizedHp = maxPenalizedHp > 0 ? System.Math.Min(System.Math.Max(0, lostHp), maxPenalizedHp) : System.Math.Max(0, lostHp);
             decimal baseDamagePenalty = (decimal)(penalizedHp * damagePenaltyPerHp);
-            decimal hotBagCollisionFine = RunPerkRules.GetThermalHotBagExtraFine(
-                perkModifiers.UnabsorbedCollisionCount,
-                perkModifiers.ThermalHotBagFinePerCollision);
+            if (perkModifiers.ReinforcedFrameDamageDiscountPercent > 0f)
+            {
+                decimal discountFactor = 1m - ((decimal)perkModifiers.ReinforcedFrameDamageDiscountPercent / 100m);
+                baseDamagePenalty = System.Math.Round(baseDamagePenalty * discountFactor, 2, System.MidpointRounding.AwayFromZero);
+            }
+
+            decimal hotBagCollisionFine = perkModifiers.ThermalHotBagFinePercentPerCollision > 0f
+                ? RunPerkRules.GetThermalHotBagPercentFine(
+                    perkModifiers.UnabsorbedCollisionCount,
+                    perkModifiers.ThermalHotBagFinePercentPerCollision,
+                    maxTip)
+                : RunPerkRules.GetThermalHotBagExtraFine(
+                    perkModifiers.UnabsorbedCollisionCount,
+                    perkModifiers.ThermalHotBagFinePerCollision);
             decimal totalDamagePenalty = baseDamagePenalty + hotBagCollisionFine;
 
             return new DeliveryResult(

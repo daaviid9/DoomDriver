@@ -1,5 +1,4 @@
 using UnityEngine;
-using DoomDriver.Economy;
 
 public class CameraShake : MonoBehaviour
 {
@@ -7,7 +6,6 @@ public class CameraShake : MonoBehaviour
     public static CameraShake Instance { get; private set; }
 
     private Vector3 originalPos;
-    private HandController phoneHand;
     private float impactRemaining;
     private float impactMagnitude;
     private bool wasShaking;
@@ -33,21 +31,12 @@ public class CameraShake : MonoBehaviour
     private void Start()
     {
         originalPos = transform.localPosition;
-        phoneHand = FindFirstObjectByType<HandController>();
     }
 
     public void Shake(float duration, float magnitude)
     {
-        impactMagnitude = magnitude * GetPhoneMountStabilization();
+        impactMagnitude = magnitude;
         impactRemaining = Mathf.Max(0f, duration);
-    }
-
-    // Phone Mount upgrade damps the shake only while the player is looking at the phone.
-    private float GetPhoneMountStabilization()
-    {
-        if (UpgradeManager.Instance == null) return 1f;
-        if (phoneHand == null) phoneHand = FindFirstObjectByType<HandController>();
-        return phoneHand != null && phoneHand.IsRaised ? UpgradeManager.Instance.PhoneShakeMultiplier : 1f;
     }
 
     private void Update()

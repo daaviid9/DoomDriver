@@ -17518,11 +17518,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.Progression.RunProgressionManager
   reelsManager: {fileID: 2114611482}
-  baseReelXp: 25
+  baseReelXp: 50
   xpCurve:
-    baseXpToLevelUp: 50
-    xpIncrementPerLevel: 25
-    xpGrowthMultiplier: 1
+    baseXpToLevelUp: 60
+    xpIncrementPerLevel: 30
+    xpGrowthMultiplier: 1.1
   draftChoiceCount: 3
   perkCatalog:
   - {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10021, type: 2}
@@ -17535,7 +17535,6 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10028, type: 2}
   - {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10029, type: 2}
   - {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10030, type: 2}
-  - {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10031, type: 2}
   - {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10032, type: 2}
   - {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10033, type: 2}
   - {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10034, type: 2}

@@ -140,24 +140,29 @@ namespace DoomDriver.Phone
         }
 
         /// <summary>
-        /// Updates the button (price / OWNED / unaffordable) and the consumable charge count.
+        /// Updates the button (next-tier price / OWNED / MAXED / unaffordable) and tier badge.
         /// </summary>
-        public void Refresh(bool isOwned, int charges, bool canAfford)
+        public void Refresh(int currentTier, bool canAfford)
         {
-            bool isOwnedForever = isOwned && !Item.IsConsumable;
-            bool hasCharges = Item.IsConsumable && charges > 0;
-            chargesText.gameObject.SetActive(hasCharges);
-            if (hasCharges) chargesText.text = $"x{charges} in bag";
+            bool isMultiTier = Item.MaxTier > 1;
+            bool isMaxed = currentTier >= Item.MaxTier;
 
-            if (isOwnedForever)
+            chargesText.gameObject.SetActive(isMultiTier);
+            if (isMultiTier)
+            {
+                chargesText.text = $"Tier {currentTier}/{Item.MaxTier}";
+            }
+
+            if (isMaxed)
             {
                 buttonImage.color = PhoneUIStyle.Pill;
-                buttonText.text = "OWNED";
+                buttonText.text = isMultiTier ? "MAXED" : "OWNED";
                 buttonText.color = PhoneUIStyle.Indigo;
                 return;
             }
 
-            buttonText.text = $"{Item.Price:F0} €";
+            float nextPrice = Item.GetPriceForTier(currentTier + 1);
+            buttonText.text = $"{nextPrice:F0} €";
             buttonImage.color = canAfford ? PhoneUIStyle.ActionButton : PhoneUIStyle.Disabled;
             buttonText.color = canAfford ? PhoneUIStyle.IndigoDark : PhoneUIStyle.Negative;
         }

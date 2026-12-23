@@ -236,7 +236,7 @@ namespace DoomDriver.Tests
                 profile.TimeBufferSeconds = 6f;
 
                 OrderManager.CalculateCorrelatedMetrics(profile, 600f, 2, 1f, out float time, out float basePay, out float tip);
-                // 600/16.5 + 6 + 6 = 48.36 -> 48s; base = 10.5 -> 11; tip = 4.3 -> 4
+                // 600/16.5 + 6 + 6 = 48.36 -> 48s; base = 10.5 -> 11 (AwayFromZero); tip = 4.3 -> 4
                 Assert.AreEqual(48f, time, 0.001f);
                 Assert.AreEqual(11f, basePay, 0.001f);
                 Assert.AreEqual(4f, tip, 0.001f);
@@ -245,6 +245,65 @@ namespace DoomDriver.Tests
             {
                 Object.DestroyImmediate(profile);
             }
+        }
+
+        [Test]
+        public void MonetizedBrainrot_BanksUpToCapAndClearsOnDeliveryEnd()
+        {
+            var effect = new MonetizedBrainrotEffect();
+            effect.OnPerkLevelChanged(3, 0.65f, 0f);
+            effect.OnDeliveryStarted();
+
+            for (int i = 0; i < 20; i++)
+            {
+                effect.HandleReelCompleted();
+            }
+
+            Assert.AreEqual(MonetizedBrainrotEffect.MaxPayoutPerDelivery, effect.PendingPayout, 0.001f);
+
+            // Failed or ended delivery clears uncollected pending cash
+            effect.OnDeliveryEnded();
+            Assert.AreEqual(0f, effect.PendingPayout, 0.001f);
+        }
+
+        [Test]
+        public void DeliveryRewardCalculator_ThermalHotBagPercentFine_ScalesWithBaseTip()
+        {
+            DeliveryOrder order = CreateTestOrder(basePayout: 20f, maxTip: 10f, timeLimit: 60f);
+            DeliveryResult result = DeliveryRewardCalculator.Calculate(
+                order, false, 0f, 30f, lostHp: 0, damagePenaltyPerHp: 0.10f, missedTurnPenalty: 0m,
+                isQuotaMet: false, overtimeBonusPercent: 0,
+                perkModifiers: new DeliveryRewardModifiers(
+                    thermalHotBagTipBonusPercent: 50f,
+                    unabsorbedCollisionCount: 2,
+                    thermalHotBagFinePercentPerCollision: 20f));
+
+            // 2 hits * 20% of €10 base tip = €4.00 fine
+            Assert.AreEqual(15.00m, result.TimeTip);
+            Assert.AreEqual(4.00m, result.DamagePenalty);
+        }
+
+        [Test]
+        public void DeliveryRewardCalculator_ReinforcedFrame_ReducesDamagePenalty()
+        {
+            DeliveryOrder order = CreateTestOrder(basePayout: 30f, maxTip: 10f, timeLimit: 60f);
+            DeliveryResult result = DeliveryRewardCalculator.Calculate(
+                order, false, 0f, 30f, lostHp: 50, damagePenaltyPerHp: 0.10f, missedTurnPenalty: 0m,
+                isQuotaMet: false, overtimeBonusPercent: 0,
+                perkModifiers: new DeliveryRewardModifiers(reinforcedFrameDamageDiscountPercent: 30f));
+
+            // 50 * 0.10 = €5.00 minus 30% = €3.50
+            Assert.AreEqual(3.50m, result.DamagePenalty);
+        }
+
+        [Test]
+        public void NearMissPerkModifiers_RazorsEdge_RaisesCapIndependently()
+        {
+            var perks = new DoomDriver.NearMiss.NearMissPerkModifiers(
+                bonusPercent: 0f, razorMultiplierBonus: 2f, streakTimeoutPercent: 0f,
+                streakShields: 0, xpPerNearMiss: 0f, razorXpMultiplier: 1f, capBonusPercent: 30f);
+
+            Assert.AreEqual(0.26m, perks.ApplyToCapFraction(0.20m));
         }
     }
 }
