@@ -13,11 +13,20 @@ MonoBehaviour:
   m_Name: EasyProfile
   m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.Economy.OrderDifficultyProfile
   Difficulty: 0
-  DistanceRange: {x: 300, y: 600}
-  TimeLimitRange: {x: 20, y: 40}
-  BasePayoutRange: {x: 5, y: 15}
-  MaxTipRange: {x: 2, y: 6}
+  DistanceRange: {x: 350, y: 600}
+  TimeLimitRange: {x: 30, y: 48}
+  BasePayoutRange: {x: 7, y: 11}
+  MaxTipRange: {x: 3, y: 5}
   TurnCountRange: {x: 1, y: 2}
+  UseCorrelatedFormula: 1
+  BasePayoutFixed: 3
+  BasePayoutPer100m: 1.25
+  MaxTipFixed: 1
+  MaxTipPer100m: 0.55
+  TargetAverageSpeed: 16.5
+  SecondsPerTurn: 3
+  TimeBufferSeconds: 6
+  PayoutJitterFraction: 0.1
   RestaurantNames:
   - Pixel Donuts
   - Pizza Pronto

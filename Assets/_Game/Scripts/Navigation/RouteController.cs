@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using DoomDriver.Economy;
 using DoomDriver.Navigation;
 using DoomDriver.Progression;
 
@@ -12,11 +13,16 @@ public class RouteController : MonoBehaviour
     public static RouteController Instance { get; private set; }
 
     [Header("Penalty & Rerouting Settings")]
-    [Tooltip("Financial deduction per missed turn (e.g. 5.00€).")]
-    [SerializeField] private float penaltyPerMissedTurn = 5f;
+    [Tooltip("Fallback financial deduction per missed turn when no order is active.")]
+    [SerializeField] private float penaltyPerMissedTurn = 3.5f;
 
-    [Tooltip("Number of extra straight road segments injected when recalculating (e.g. 3 chunks = ~134m).")]
-    [SerializeField] private int recalculationChunks = 3;
+    [Tooltip("Share of the order's BasePayout charged per missed turn (clamped between Min and Max).")]
+    [SerializeField, Range(0f, 1f)] private float missedTurnBasePayoutFraction = 0.20f;
+    [SerializeField, Min(0f)] private float minMissedTurnPenalty = 2.5f;
+    [SerializeField, Min(0f)] private float maxMissedTurnPenalty = 7.0f;
+
+    [Tooltip("Number of extra straight road segments injected when recalculating (e.g. 2 chunks ≈ 90–100m).")]
+    [SerializeField] private int recalculationChunks = 2;
 
     [Tooltip("Duration in seconds the GPS displays the orange 'Recalculating...' status before resuming navigation cues.")]
     [SerializeField] private float recalculatingDuration = 2.5f;
@@ -43,9 +49,24 @@ public class RouteController : MonoBehaviour
     public float SharpTurnDuration { get => sharpTurnDuration; set => sharpTurnDuration = Mathf.Max(0.05f, value); }
     public int CompletedTurnsCount => completedTurnsCount;
     public int MissedTurnsCount => missedTurnsCount;
-    public float EffectivePenaltyPerMissedTurn => RunPerkRules.GetEffectiveMissedTurnPenalty(
-        penaltyPerMissedTurn,
-        RunProgressionManager.Instance != null && RunProgressionManager.Instance.HasPerk(RoguelikePerkType.NoPenaltyReroute));
+    public static float CalculateMissedTurnPenalty(float basePayout, float fraction = 0.20f, float minPenalty = 2.5f, float maxPenalty = 7.0f)
+    {
+        float raw = Mathf.Clamp(basePayout * Mathf.Max(0f, fraction), Mathf.Max(0f, minPenalty), Mathf.Max(minPenalty, maxPenalty));
+        return Mathf.Round(raw * 100f) / 100f;
+    }
+
+    public float EffectivePenaltyPerMissedTurn
+    {
+        get
+        {
+            float basePenalty = OrderManager.Instance != null && OrderManager.Instance.SelectedOrder != null
+                ? CalculateMissedTurnPenalty(OrderManager.Instance.SelectedOrder.BasePayout, missedTurnBasePayoutFraction, minMissedTurnPenalty, maxMissedTurnPenalty)
+                : penaltyPerMissedTurn;
+            return RunPerkRules.GetEffectiveMissedTurnPenalty(
+                basePenalty,
+                RunProgressionManager.Instance != null && RunProgressionManager.Instance.HasPerk(RoguelikePerkType.NoPenaltyReroute));
+        }
+    }
     public decimal TotalMissedTurnPenalty => (decimal)(missedTurnsCount * EffectivePenaltyPerMissedTurn);
     public bool HasActiveManeuver => !string.IsNullOrEmpty(currentManeuverId);
     public DashboardNavigationSource.Maneuver CurrentManeuverDirection => currentManeuverDirection;

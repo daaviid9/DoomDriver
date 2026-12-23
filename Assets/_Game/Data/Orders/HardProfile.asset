@@ -13,11 +13,20 @@ MonoBehaviour:
   m_Name: HardProfile
   m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.Economy.OrderDifficultyProfile
   Difficulty: 2
-  DistanceRange: {x: 1100, y: 2000}
-  TimeLimitRange: {x: 80, y: 120}
-  BasePayoutRange: {x: 25, y: 40}
-  MaxTipRange: {x: 12, y: 20}
+  DistanceRange: {x: 1150, y: 1900}
+  TimeLimitRange: {x: 96, y: 153}
+  BasePayoutRange: {x: 28, y: 41}
+  MaxTipRange: {x: 13, y: 19}
   TurnCountRange: {x: 3, y: 5}
+  UseCorrelatedFormula: 1
+  BasePayoutFixed: 8
+  BasePayoutPer100m: 1.75
+  MaxTipFixed: 3
+  MaxTipPer100m: 0.85
+  TargetAverageSpeed: 15.5
+  SecondsPerTurn: 4
+  TimeBufferSeconds: 10
+  PayoutJitterFraction: 0.1
   RestaurantNames:
   - Neon Sushi
   - Night Steak

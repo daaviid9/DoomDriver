@@ -13,11 +13,20 @@ MonoBehaviour:
   m_Name: MediumProfile
   m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.Economy.OrderDifficultyProfile
   Difficulty: 1
-  DistanceRange: {x: 600, y: 1100}
-  TimeLimitRange: {x: 40, y: 80}
-  BasePayoutRange: {x: 15, y: 25}
-  MaxTipRange: {x: 6, y: 12}
+  DistanceRange: {x: 650, y: 1100}
+  TimeLimitRange: {x: 56, y: 87}
+  BasePayoutRange: {x: 14, y: 21}
+  MaxTipRange: {x: 6, y: 9}
   TurnCountRange: {x: 2, y: 3}
+  UseCorrelatedFormula: 1
+  BasePayoutFixed: 5
+  BasePayoutPer100m: 1.45
+  MaxTipFixed: 2
+  MaxTipPer100m: 0.65
+  TargetAverageSpeed: 16
+  SecondsPerTurn: 3.5
+  TimeBufferSeconds: 8
+  PayoutJitterFraction: 0.1
   RestaurantNames:
   - Dragon Wok
   - Smash Patty
