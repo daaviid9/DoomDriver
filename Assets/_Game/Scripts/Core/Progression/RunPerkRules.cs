@@ -11,9 +11,11 @@ namespace DoomDriver.Progression
         public bool IsRaining { get; }
         public float ThermalHotBagTipBonusPercent { get; }
         public float ThermalHotBagFinePerCollision { get; }
+        public float ThermalHotBagFinePercentPerCollision { get; }
         public int UnabsorbedCollisionCount { get; }
         public float VipExpressThresholdPercent { get; }
         public float VipExpressTipMultiplier { get; }
+        public float ReinforcedFrameDamageDiscountPercent { get; }
 
         public DeliveryRewardModifiers(
             float rainXTipBonusPercent = 0f,
@@ -22,15 +24,19 @@ namespace DoomDriver.Progression
             float thermalHotBagFinePerCollision = 0f,
             int unabsorbedCollisionCount = 0,
             float vipExpressThresholdPercent = 0f,
-            float vipExpressTipMultiplier = 1f)
+            float vipExpressTipMultiplier = 1f,
+            float thermalHotBagFinePercentPerCollision = 0f,
+            float reinforcedFrameDamageDiscountPercent = 0f)
         {
             RainXTipBonusPercent = Math.Max(0f, rainXTipBonusPercent);
             IsRaining = isRaining;
             ThermalHotBagTipBonusPercent = Math.Max(0f, thermalHotBagTipBonusPercent);
             ThermalHotBagFinePerCollision = Math.Max(0f, thermalHotBagFinePerCollision);
+            ThermalHotBagFinePercentPerCollision = Math.Max(0f, thermalHotBagFinePercentPerCollision);
             UnabsorbedCollisionCount = Math.Max(0, unabsorbedCollisionCount);
             VipExpressThresholdPercent = Math.Max(0f, vipExpressThresholdPercent);
             VipExpressTipMultiplier = Math.Max(1f, vipExpressTipMultiplier);
+            ReinforcedFrameDamageDiscountPercent = Math.Clamp(reinforcedFrameDamageDiscountPercent, 0f, 90f);
         }
 
         public static DeliveryRewardModifiers None => new DeliveryRewardModifiers(
@@ -86,13 +92,23 @@ namespace DoomDriver.Progression
         }
 
         /// <summary>
-        /// Computes spilled-food damage fine added by Thermal Hot-Bag per unabsorbed collision.
+        /// Computes spilled-food damage fine added by Thermal Hot-Bag per unabsorbed collision (flat EUR legacy helper).
         /// </summary>
         public static decimal GetThermalHotBagExtraFine(int collisionCount, float finePerCollision)
         {
             if (collisionCount <= 0 || finePerCollision <= 0f) return 0m;
             decimal total = (decimal)collisionCount * (decimal)finePerCollision;
             return Math.Round(total, 2, MidpointRounding.AwayFromZero);
+        }
+
+        /// <summary>
+        /// Computes spilled-food damage fine as a % of base tip per unabsorbed collision (fair on Easy/Medium/Hard).
+        /// </summary>
+        public static decimal GetThermalHotBagPercentFine(int collisionCount, float percentOfTipPerCollision, decimal baseTip)
+        {
+            if (collisionCount <= 0 || percentOfTipPerCollision <= 0f || baseTip <= 0m) return 0m;
+            decimal perHit = baseTip * ((decimal)percentOfTipPerCollision / 100m);
+            return Math.Round(perHit * collisionCount, 2, MidpointRounding.AwayFromZero);
         }
 
         /// <summary>

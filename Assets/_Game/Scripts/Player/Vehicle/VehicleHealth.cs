@@ -1,4 +1,5 @@
 using UnityEngine;
+using DoomDriver.Economy;
 
 /// <summary>
 /// Manages player vehicle health points (HP), run-scoped Bumper Armor shields, damage, and destruction events.
@@ -18,6 +19,7 @@ public class VehicleHealth : MonoBehaviour
     [SerializeField] private int currentHealth;
 
     private int baseMaxHealth;
+    private int metaBonusMaxHealth;
     private int bonusMaxHealth;
     private int perkShieldCapacity;
     private int remainingDeliveryShields;
@@ -59,12 +61,14 @@ public class VehicleHealth : MonoBehaviour
     private void Awake()
     {
         baseMaxHealth = Mathf.Max(1, maxHealth);
-        maxHealth = baseMaxHealth + bonusMaxHealth;
+        metaBonusMaxHealth = ReadMetaBonusMaxHealth();
+        maxHealth = baseMaxHealth + metaBonusMaxHealth + bonusMaxHealth;
         currentHealth = maxHealth;
     }
 
     private void Start()
     {
+        UpgradeManager.OnUpgradesChanged += HandleMetaUpgradesChanged;
         ResetHealth();
 
         if (GameManager.Instance != null)
@@ -78,6 +82,8 @@ public class VehicleHealth : MonoBehaviour
 
     private void OnDestroy()
     {
+        UpgradeManager.OnUpgradesChanged -= HandleMetaUpgradesChanged;
+
         if (GameManager.Instance != null)
         {
             GameManager.Instance.OnDeliveryStarted -= ResetHealth;
@@ -85,6 +91,23 @@ public class VehicleHealth : MonoBehaviour
             GameManager.Instance.OnDayBriefingStarted -= ResetHealth;
             GameManager.Instance.OnNewRunStarted -= ResetHealth;
         }
+    }
+
+    private static int ReadMetaBonusMaxHealth()
+    {
+        return UpgradeManager.Instance != null ? Mathf.Max(0, UpgradeManager.Instance.BonusMaxHealth) : 0;
+    }
+
+    private void HandleMetaUpgradesChanged()
+    {
+        int nextMeta = ReadMetaBonusMaxHealth();
+        if (nextMeta == metaBonusMaxHealth) return;
+
+        metaBonusMaxHealth = nextMeta;
+        if (baseMaxHealth <= 0) baseMaxHealth = Mathf.Max(1, maxHealth);
+        maxHealth = baseMaxHealth + metaBonusMaxHealth + bonusMaxHealth;
+        currentHealth = Mathf.Min(maxHealth, currentHealth);
+        OnHealthChanged?.Invoke(currentHealth, maxHealth);
     }
 
     public void TakeDamage(int dmg)
@@ -125,7 +148,7 @@ public class VehicleHealth : MonoBehaviour
         }
 
         bonusMaxHealth = clampedBonus;
-        maxHealth = baseMaxHealth + bonusMaxHealth;
+        maxHealth = baseMaxHealth + metaBonusMaxHealth + bonusMaxHealth;
         currentHealth = Mathf.Min(currentHealth, maxHealth);
         OnHealthChanged?.Invoke(currentHealth, maxHealth);
     }
@@ -203,7 +226,8 @@ public class VehicleHealth : MonoBehaviour
             baseMaxHealth = Mathf.Max(1, maxHealth);
         }
 
-        maxHealth = baseMaxHealth + bonusMaxHealth;
+        metaBonusMaxHealth = ReadMetaBonusMaxHealth();
+        maxHealth = baseMaxHealth + metaBonusMaxHealth + bonusMaxHealth;
         currentHealth = maxHealth;
         remainingDeliveryShields = perkShieldCapacity;
         unabsorbedCollisionsThisDelivery = 0;

@@ -1,5 +1,4 @@
 using UnityEngine;
-using DoomDriver.Economy;
 
 public class CameraShake : MonoBehaviour
 {
@@ -7,7 +6,6 @@ public class CameraShake : MonoBehaviour
     public static CameraShake Instance { get; private set; }
 
     private Vector3 originalPos;
-    private HandController phoneHand;
     private float impactRemaining;
     private float impactMagnitude;
     private bool wasShaking;
@@ -33,12 +31,11 @@ public class CameraShake : MonoBehaviour
     private void Start()
     {
         originalPos = transform.localPosition;
-        phoneHand = FindFirstObjectByType<HandController>();
     }
 
     public void Shake(float duration, float magnitude)
     {
-        impactMagnitude = magnitude * GetPhoneMountStabilization();
+        impactMagnitude = magnitude;
         impactRemaining = Mathf.Max(0f, duration);
     }
 

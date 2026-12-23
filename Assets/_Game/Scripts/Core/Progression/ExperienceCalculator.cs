@@ -16,9 +16,9 @@ namespace DoomDriver.Progression
 
         public static ExperienceCurveConfig Default => new ExperienceCurveConfig
         {
-            baseXpToLevelUp = 50f,
-            xpIncrementPerLevel = 25f,
-            xpGrowthMultiplier = 1.0f
+            baseXpToLevelUp = 60f,
+            xpIncrementPerLevel = 30f,
+            xpGrowthMultiplier = 1.10f
         };
 
         public ExperienceCurveConfig(float baseXpToLevelUp, float xpIncrementPerLevel = 25f, float xpGrowthMultiplier = 1.0f)

@@ -14,16 +14,19 @@ namespace DoomDriver.Phone
     /// </summary>
     public class ShopAppUI : MonoBehaviour
     {
-        private const float CONTAINER_TOP_OFFSET = 230f;
+        private const float CONTAINER_TOP_OFFSET = 206f;
         private const float CONTAINER_SIDE_OFFSET = 20f; // same margin as Courier CardsContainer
-        private const float CONTAINER_BOTTOM_OFFSET = 70f;
-        private const float STATUS_HEIGHT = 50f;
-        private const float STATUS_FONT_SIZE = 20f;
+        private const float CONTAINER_BOTTOM_OFFSET = 90f;
+        private const float STATUS_HEIGHT = 44f;
+        private const float STATUS_FONT_SIZE = 18f;
+        private const float BUDGET_TOP_OFFSET = 160f;
+        private const float BUDGET_HEIGHT = 30f;
+        private const float BUDGET_FONT_SIZE = 15f;
         private const float ROW_SPACING = 14f;
         private const float STATUS_VISIBLE_SECONDS = 2.5f;
 
-        private const string HEADER_SUBTITLE = "Spend those tips";
-        private const string HEADER_TITLE = "KurierShop";
+        private const string HEADER_SUBTITLE = "Permanent meta-upgrades";
+        private const string HEADER_TITLE = "Doom Garage";
 
         [Tooltip("Parent for shop rows. If null, a 'ShopItemsContainer' is created under this panel.")]
         [SerializeField] private RectTransform itemsContainer;
@@ -31,10 +34,12 @@ namespace DoomDriver.Phone
         [Tooltip("Text for purchase feedback. If null, one is created at the bottom of the panel.")]
         [SerializeField] private TMP_Text statusText;
 
-        [SerializeField] private float rowHeight = 124f;
+        [SerializeField] private float rowHeight = 98f;
 
         private readonly List<ShopItemView> rows = new List<ShopItemView>();
         private PhoneUIStyle.Assets style;
+        private TMP_Text budgetPreviewText;
+        private CourierUpgradeItem focusedItem;
         private float statusHideTime;
 
         private void Awake()
@@ -44,6 +49,7 @@ namespace DoomDriver.Phone
 
             EnsureItemsContainer();
             EnsureStatusText();
+            EnsureBudgetPreviewText();
         }
 
         private void OnEnable()
@@ -83,7 +89,18 @@ namespace DoomDriver.Phone
 
             foreach (var item in manager.Catalog)
             {
-                rows.Add(ShopItemView.Create(itemsContainer, item, style, rowHeight, HandlePurchaseRequested));
+                var row = ShopItemView.Create(itemsContainer, item, style, rowHeight, HandlePurchaseRequested);
+                row.OnHovered += HandleRowHovered;
+                rows.Add(row);
+            }
+        }
+
+        private void HandleRowHovered(IPhoneNavigable navigable)
+        {
+            if (navigable is ShopItemView row)
+            {
+                focusedItem = row.Item;
+                RefreshBudgetPreview();
             }
         }
 
@@ -95,10 +112,53 @@ namespace DoomDriver.Phone
 
             foreach (var row in rows)
             {
-                var type = row.Item.UpgradeType;
-                bool canAfford = wallet != null && wallet.CanAfford(row.Item.Price);
-                row.Refresh(manager.IsOwned(type), manager.GetCharges(type), canAfford);
+                int tier = manager.GetTier(row.Item.UpgradeType);
+                float nextPrice = row.Item.GetPriceForTier(tier + 1);
+                bool canAfford = wallet != null && wallet.CanAfford(nextPrice);
+                row.Refresh(tier, canAfford);
             }
+
+            if (focusedItem == null && rows.Count > 0)
+            {
+                focusedItem = rows[0].Item;
+            }
+
+            RefreshBudgetPreview();
+        }
+
+        private void RefreshBudgetPreview()
+        {
+            if (budgetPreviewText == null) return;
+
+            float balance = WalletManager.Instance != null ? WalletManager.Instance.Balance : 0f;
+            float tomorrowBills = GetTomorrowBills();
+            var manager = UpgradeManager.Instance;
+
+            if (focusedItem != null && manager != null && manager.GetTier(focusedItem.UpgradeType) < focusedItem.MaxTier)
+            {
+                float price = focusedItem.GetPriceForTier(manager.GetTier(focusedItem.UpgradeType) + 1);
+                float remaining = balance - price;
+                bool risky = remaining < tomorrowBills;
+                budgetPreviewText.text = $"After purchase: €{remaining:F2} • Tomorrow's bills: €{tomorrowBills:F2}";
+                budgetPreviewText.color = risky ? PhoneUIStyle.Negative : PhoneUIStyle.Positive;
+            }
+            else
+            {
+                bool risky = balance < tomorrowBills;
+                budgetPreviewText.text = $"Wallet: €{balance:F2} • Tomorrow's bills: €{tomorrowBills:F2}";
+                budgetPreviewText.color = risky ? PhoneUIStyle.Negative : PhoneUIStyle.TextMuted;
+            }
+        }
+
+        private static float GetTomorrowBills()
+        {
+            int nextDay = (ShiftManager.Instance != null ? ShiftManager.Instance.CurrentDay : 1) + 1;
+            if (BillsManager.Instance != null)
+            {
+                return BillsManager.Instance.CalculateTotalForDay(nextDay);
+            }
+
+            return ShiftManager.Instance != null ? ShiftManager.Instance.DailyBills : 25f;
         }
 
         private void HandleBalanceChanged(float _) => RefreshRows();
@@ -114,7 +174,7 @@ namespace DoomDriver.Phone
                     SetStatus($"Bought {item.Name}!", PhoneUIStyle.Positive);
                     break;
                 case PurchaseResult.AlreadyOwned:
-                    SetStatus("You already own this.", PhoneUIStyle.Indigo);
+                    SetStatus("Already maxed out.", PhoneUIStyle.Indigo);
                     break;
                 case PurchaseResult.InsufficientFunds:
                     SetStatus("Not enough cash. Go deliver something.", PhoneUIStyle.Negative);
@@ -152,6 +212,29 @@ namespace DoomDriver.Phone
             layout.childControlHeight = true;
             layout.childForceExpandWidth = true;
             layout.childForceExpandHeight = false;
+        }
+
+        private void EnsureBudgetPreviewText()
+        {
+            if (budgetPreviewText != null) return;
+
+            var rect = CreateStretchedChild("ShopBudgetPreviewText");
+            rect.anchorMin = new Vector2(0f, 1f);
+            rect.anchorMax = new Vector2(1f, 1f);
+            rect.offsetMin = new Vector2(CONTAINER_SIDE_OFFSET, -(BUDGET_TOP_OFFSET + BUDGET_HEIGHT));
+            rect.offsetMax = new Vector2(-CONTAINER_SIDE_OFFSET, -BUDGET_TOP_OFFSET);
+
+            var text = rect.gameObject.AddComponent<TextMeshProUGUI>();
+            if (style.Font != null) text.font = style.Font;
+            text.fontSize = BUDGET_FONT_SIZE;
+            text.fontStyle = FontStyles.Bold;
+            text.alignment = TextAlignmentOptions.Center;
+            text.enableAutoSizing = true;
+            text.fontSizeMin = 11f;
+            text.fontSizeMax = BUDGET_FONT_SIZE;
+            text.raycastTarget = false;
+            text.text = string.Empty;
+            budgetPreviewText = text;
         }
 
         private void EnsureStatusText()

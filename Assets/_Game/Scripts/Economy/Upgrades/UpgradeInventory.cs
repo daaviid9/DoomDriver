@@ -13,72 +13,59 @@ namespace DoomDriver.Economy
     }
 
     /// <summary>
-    /// Pure bookkeeping of owned upgrades and consumable charges.
+    /// Pure bookkeeping of owned permanent Doom Garage upgrades, tiers (1..maxTier), and cosmetics.
     /// Has no Unity dependencies so the purchase rules can be covered by EditMode unit tests.
     /// </summary>
     public sealed class UpgradeInventory
     {
-        private readonly HashSet<UpgradeType> permanentUpgrades = new HashSet<UpgradeType>();
-        private readonly Dictionary<UpgradeType, int> charges = new Dictionary<UpgradeType, int>();
+        private readonly Dictionary<UpgradeType, int> tiers = new Dictionary<UpgradeType, int>();
 
-        public bool HasPermanent(UpgradeType type) => permanentUpgrades.Contains(type);
+        public int GetTier(UpgradeType type) => tiers.TryGetValue(type, out int tier) ? tier : 0;
 
-        public int GetCharges(UpgradeType type) => charges.TryGetValue(type, out int count) ? count : 0;
+        public bool HasPermanent(UpgradeType type) => GetTier(type) > 0;
 
-        public bool IsOwned(UpgradeType type) => HasPermanent(type) || GetCharges(type) > 0;
+        public bool IsOwned(UpgradeType type) => GetTier(type) > 0;
 
         /// <summary>
-        /// Buys one upgrade. Payment runs only after the ownership rules pass, so a rejected
-        /// purchase never takes money. tryPay must return false when funds are insufficient.
+        /// Buys the next tier (1..maxTier) of a permanent upgrade or cosmetic.
+        /// Payment runs only after validation passes, so a rejected purchase never takes money.
         /// </summary>
-        public PurchaseResult TryPurchase(UpgradeType type, bool isConsumable, float price, Func<float, bool> tryPay)
+        public PurchaseResult TryPurchaseTier(UpgradeType type, int maxTier, float price, Func<float, bool> tryPay)
         {
-            if (tryPay == null || price < 0f) return PurchaseResult.InvalidItem;
-            if (!isConsumable && HasPermanent(type)) return PurchaseResult.AlreadyOwned;
+            if (tryPay == null || price < 0f || maxTier < 1) return PurchaseResult.InvalidItem;
+
+            int currentTier = GetTier(type);
+            if (currentTier >= maxTier) return PurchaseResult.AlreadyOwned;
             if (!tryPay(price)) return PurchaseResult.InsufficientFunds;
 
-            if (isConsumable)
-            {
-                charges[type] = GetCharges(type) + 1;
-            }
-            else
-            {
-                permanentUpgrades.Add(type);
-            }
-
+            tiers[type] = currentTier + 1;
             return PurchaseResult.Success;
         }
 
         /// <summary>
-        /// Uses up one charge of a consumable. Returns false when none is left.
+        /// Convenience wrapper for single-tier permanent items (maxTier = 1).
         /// </summary>
-        public bool TryConsumeCharge(UpgradeType type)
+        public PurchaseResult TryPurchase(UpgradeType type, float price, Func<float, bool> tryPay)
         {
-            int count = GetCharges(type);
-            if (count <= 0) return false;
-
-            charges[type] = count - 1;
-            return true;
+            return TryPurchaseTier(type, 1, price, tryPay);
         }
 
         /// <summary>
-        /// Restores saved state for one upgrade type (used when loading PlayerPrefs).
+        /// Restores saved tier for one upgrade type (used when loading PlayerPrefs).
         /// </summary>
-        public void Restore(UpgradeType type, bool hasPermanent, int chargeCount)
+        public void RestoreTier(UpgradeType type, int tier)
         {
-            if (hasPermanent) permanentUpgrades.Add(type);
-            else permanentUpgrades.Remove(type);
-
-            charges[type] = Math.Max(0, chargeCount);
+            int clamped = Math.Max(0, tier);
+            if (clamped > 0) tiers[type] = clamped;
+            else tiers.Remove(type);
         }
 
         /// <summary>
-        /// Clears all owned permanent upgrades and consumable charges.
+        /// Clears all owned upgrades and tiers.
         /// </summary>
         public void Clear()
         {
-            permanentUpgrades.Clear();
-            charges.Clear();
+            tiers.Clear();
         }
     }
 }

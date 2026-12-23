@@ -121,9 +121,21 @@ namespace DoomDriver.Economy
                 float distance = Mathf.Round(UnityEngine.Random.Range(profile.DistanceRange.x, profile.DistanceRange.y));
                 int turnCount = UnityEngine.Random.Range(profile.TurnCountRange.x, profile.TurnCountRange.y + 1);
                 int[] turnSeq = GenerateTurnSequence(turnCount);
-                float timeLimit = Mathf.Round(UnityEngine.Random.Range(profile.TimeLimitRange.x, profile.TimeLimitRange.y));
-                float basePayout = Mathf.Round(UnityEngine.Random.Range(profile.BasePayoutRange.x, profile.BasePayoutRange.y));
-                float maxTip = Mathf.Round(UnityEngine.Random.Range(profile.MaxTipRange.x, profile.MaxTipRange.y));
+
+                float timeLimit;
+                float basePayout;
+                float maxTip;
+                if (profile.UseCorrelatedFormula)
+                {
+                    float jitter = UnityEngine.Random.Range(1f - profile.PayoutJitterFraction, 1f + profile.PayoutJitterFraction);
+                    CalculateCorrelatedMetrics(profile, distance, turnCount, jitter, out timeLimit, out basePayout, out maxTip);
+                }
+                else
+                {
+                    timeLimit = Mathf.Round(UnityEngine.Random.Range(profile.TimeLimitRange.x, profile.TimeLimitRange.y));
+                    basePayout = Mathf.Round(UnityEngine.Random.Range(profile.BasePayoutRange.x, profile.BasePayoutRange.y));
+                    maxTip = Mathf.Round(UnityEngine.Random.Range(profile.MaxTipRange.x, profile.MaxTipRange.y));
+                }
 
                 return new DeliveryOrder(orderId, restaurant, customer, distance, turnCount, turnSeq, timeLimit, basePayout, maxTip, difficulty);
             }
@@ -141,6 +153,34 @@ namespace DoomDriver.Economy
                 4f + (slotIndex * 3f),
                 difficulty
             );
+        }
+
+        /// <summary>
+        /// Pure correlated calculation deriving fair time limits and distance-scaled payouts.
+        /// Eliminates impossible distance/time rolls caused by independent random ranges.
+        /// </summary>
+        public static void CalculateCorrelatedMetrics(
+            OrderDifficultyProfile profile,
+            float distance,
+            int turnCount,
+            float payoutJitter,
+            out float timeLimit,
+            out float basePayout,
+            out float maxTip)
+        {
+            float safeDist = Mathf.Max(50f, distance);
+            int safeTurns = Mathf.Max(0, turnCount);
+            float safeSpeed = Mathf.Max(5f, profile.TargetAverageSpeed);
+            float safeJitter = Mathf.Max(0.1f, payoutJitter);
+
+            float rawTime = (safeDist / safeSpeed) + (safeTurns * profile.SecondsPerTurn) + profile.TimeBufferSeconds;
+            timeLimit = Mathf.Max(15f, Mathf.Round(rawTime));
+
+            float rawBase = (profile.BasePayoutFixed + (safeDist / 100f) * profile.BasePayoutPer100m) * safeJitter;
+            float rawTip = (profile.MaxTipFixed + (safeDist / 100f) * profile.MaxTipPer100m) * safeJitter;
+
+            basePayout = Mathf.Max(1f, (float)Math.Round(rawBase, MidpointRounding.AwayFromZero));
+            maxTip = Mathf.Max(1f, (float)Math.Round(rawTip, MidpointRounding.AwayFromZero));
         }
 
         /// <summary>

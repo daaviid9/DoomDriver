@@ -15,6 +15,19 @@ namespace DoomDriver.Economy
         public Vector2 BasePayoutRange = new Vector2(10f, 30f);   // euro
         public Vector2 MaxTipRange = new Vector2(5f, 15f);       // euro
         public Vector2Int TurnCountRange = new Vector2Int(2, 5);
+
+        [Header("Correlated Formula (eliminates impossible distance/time rolls)")]
+        [Tooltip("When enabled, TimeLimit, BasePayout, and MaxTip are derived from rolled distance and turn count.")]
+        public bool UseCorrelatedFormula = true;
+        public float BasePayoutFixed = 5f;
+        public float BasePayoutPer100m = 1.45f;
+        public float MaxTipFixed = 2f;
+        public float MaxTipPer100m = 0.65f;
+        public float TargetAverageSpeed = 16f;
+        public float SecondsPerTurn = 3.5f;
+        public float TimeBufferSeconds = 8f;
+        [Range(0f, 0.3f)] public float PayoutJitterFraction = 0.1f;
+
         // Optional pools for random restaurant / customer names
         public string[] RestaurantNames;
         public string[] CustomerNames;

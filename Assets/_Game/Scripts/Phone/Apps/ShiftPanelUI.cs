@@ -218,8 +218,10 @@ namespace DoomDriver.Phone
             int delivered = shift != null ? shift.DeliveriesCompletedToday : 0;
             int quota = shift != null ? shift.DailyQuota : 3;
             float earnings = shift != null ? shift.ShiftEarnings : 0f;
+            GameState? state = GameManager.Instance != null ? GameManager.Instance.CurrentState : (GameState?)null;
+            bool isSummary = state == GameState.DaySummary;
             float bills = shift != null
-                ? shift.EffectiveDailyBills
+                ? (isSummary ? shift.LastBillsPaid : shift.EffectiveDailyBills)
                 : (DoomDriver.Economy.BillsManager.Instance != null
                     ? DoomDriver.Economy.BillsManager.Instance.TotalUnpaidDebt
                     : 25f);
@@ -227,8 +229,6 @@ namespace DoomDriver.Phone
             bool isShiftActive = shift != null && shift.IsShiftActive;
             bool isQuotaMet = shift != null && shift.IsQuotaMet;
             bool isOvertimeCapReached = shift != null && shift.IsOvertimeCapReached;
-            GameState? state = GameManager.Instance != null ? GameManager.Instance.CurrentState : (GameState?)null;
-            bool isSummary = state == GameState.DaySummary;
 
             // 1. Toggle active panel (RunGameOverCanvas sits on top as a full-screen overlay, so keep shift panels ready underneath)
             bool panelChanged = false;
@@ -293,7 +293,9 @@ namespace DoomDriver.Phone
 
             if (netIncomeText != null)
             {
-                float net = shift != null ? shift.NetShiftIncome : -bills;
+                float net = shift != null
+                    ? (isSummary ? shift.ShiftEarnings - shift.LastBillsPaid : shift.NetShiftIncome)
+                    : -bills;
                 float walletBalance = WalletManager.Instance != null ? WalletManager.Instance.Balance : 0f;
 
                 if (walletBalance < 0f)
@@ -338,10 +340,17 @@ namespace DoomDriver.Phone
             {
                 float shortfall = WalletManager.CalculateBankruptcyShortfall(walletBalance, dailyBills);
                 string shortfallStr = shortfall.ToString("F2", CultureInfo.InvariantCulture);
+                int currentDay = ShiftManager.Instance != null ? ShiftManager.Instance.CurrentDay : 1;
+                string rentSuffix = string.Empty;
+                if (DoomDriver.Economy.BillsManager.Instance != null)
+                {
+                    int daysToRent = DoomDriver.Economy.BillsManager.Instance.GetDaysUntilNextRent(currentDay);
+                    rentSuffix = daysToRent == 0 ? " (incl. Rent!)" : $" • Rent in {daysToRent}d";
+                }
 
                 bankruptcyWarningText.text = walletBalance < 0f
-                    ? $"DEBT {WalletManager.FormatBalance(walletBalance, false)}! Earn €{shortfallStr} more"
-                    : $"Bankruptcy Risk! Earn €{shortfallStr} more";
+                    ? $"DEBT {WalletManager.FormatBalance(walletBalance, false)}! Earn €{shortfallStr}{rentSuffix}"
+                    : $"Bankruptcy Risk! Earn €{shortfallStr}{rentSuffix}";
                 bankruptcyWarningText.color = debtWarningColor;
             }
         }

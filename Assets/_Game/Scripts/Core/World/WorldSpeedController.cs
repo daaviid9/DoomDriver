@@ -1,4 +1,5 @@
 using UnityEngine;
+using DoomDriver.Economy;
 using DoomDriver.Progression;
 using DoomDriver.Traffic;
 
@@ -53,8 +54,13 @@ public class WorldSpeedController : MonoBehaviour
 
     public float CurrentSpeed => currentSpeed;
     public float DefaultCruiseSpeed => defaultCruiseSpeed * (1f + Mathf.Max(0f, adrenalineBonusPercent) / 100f);
-    public float TopSpeed => topSpeed * RunPerkRules.GetSpeedMultiplier(heavyFootBonusPercent, adrenalineBonusPercent);
-    public float EffectiveAccelerationRate => playerAccelerationRate * RunPerkRules.GetSpeedMultiplier(heavyFootBonusPercent, adrenalineBonusPercent);
+    public float TopSpeed => topSpeed * RunPerkRules.GetSpeedMultiplier(heavyFootBonusPercent, adrenalineBonusPercent) * GetMetaSpeedMultiplier();
+    public float EffectiveAccelerationRate => playerAccelerationRate * RunPerkRules.GetSpeedMultiplier(heavyFootBonusPercent, adrenalineBonusPercent) * GetMetaSpeedMultiplier();
+
+    private static float GetMetaSpeedMultiplier()
+    {
+        return UpgradeManager.Instance != null ? UpgradeManager.Instance.EngineSpeedMultiplier : 1f;
+    }
     public float MinSpeed => minSpeed;
     public bool IsAdrenalineActive => adrenalineBonusPercent > 0.01f;
 
