@@ -12,6 +12,8 @@ public class VehicleCollisionHandler : MonoBehaviour
     [Tooltip("Damage of a full-speed crash into traffic.")]
     [SerializeField] private int carDamage = 100;
     [SerializeField] private int barricadeDamage = 30;
+    [Tooltip("Reduced damage applied to subsequent cones/barriers hit inside the same roadwork site.")]
+    [SerializeField, Min(0)] private int repeatBarricadeDamage = 10;
     [SerializeField] private int edgeDamage = 15;
 
     [Header("Traffic Damage by Closing Speed")]
@@ -24,6 +26,7 @@ public class VehicleCollisionHandler : MonoBehaviour
     [Header("Speed penalty")]
     [SerializeField] private int smallPenalty = 4;
     [SerializeField] private int highPenalty = 7;
+    [SerializeField, Min(0)] private int repeatBarricadePenalty = 2;
 
     [Header("Side Boundaries")]
     [Tooltip("When enabled, hitting the left/right road edge or sidewalk applies curb bounce, crash feedback, and slowdown. Disable for forgiving side boundaries. Clutter lying at the curb always hurts.")]
@@ -64,6 +67,27 @@ public class VehicleCollisionHandler : MonoBehaviour
         movement = GetComponent<VehicleMovement>();
     }
 
+    private void Start()
+    {
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.OnDeliveryStarted += HandleDeliveryStarted;
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.OnDeliveryStarted -= HandleDeliveryStarted;
+        }
+    }
+
+    private void HandleDeliveryStarted()
+    {
+        lastHitGroupId = NoGroup;
+    }
+
     private void OnTriggerEnter(Collider other)
     {
         if (!other.CompareTag("Obstacle")) return;
@@ -74,6 +98,7 @@ public class VehicleCollisionHandler : MonoBehaviour
 
         int damage = edgeDamage;
         ObstacleType type = ObstacleType.Edge;
+        bool isRepeatBarricade = false;
 
         if (data != null)
         {
@@ -81,13 +106,6 @@ public class VehicleCollisionHandler : MonoBehaviour
 
             // The player cannot steer during a scripted turn (or the brief exit hand-off), so traffic collisions stay disabled here.
             if (type == ObstacleType.Car && movement != null && (movement.IsTurnManeuverActive || movement.IsInPostTurnGrace)) return;
-
-            // One roadwork site is one crash, however many cones and barriers fly away.
-            if (type == ObstacleType.Barricade && data.SpawnGroupId != NoGroup && data.SpawnGroupId == lastHitGroupId)
-            {
-                data.Despawn();
-                return;
-            }
 
             switch (type)
             {
@@ -97,7 +115,8 @@ public class VehicleCollisionHandler : MonoBehaviour
                         ownSpeed - data.ForwardSpeed, lowImpactSpeed, highImpactSpeed, minCarDamage, carDamage);
                     break;
                 case ObstacleType.Barricade:
-                    damage = barricadeDamage;
+                    isRepeatBarricade = data.SpawnGroupId != NoGroup && data.SpawnGroupId == lastHitGroupId;
+                    damage = CollisionDamageRules.ResolveBarricadeDamage(data.SpawnGroupId, lastHitGroupId, barricadeDamage, repeatBarricadeDamage);
                     break;
                 case ObstacleType.Edge:
                     damage = edgeDamage;
@@ -146,7 +165,7 @@ public class VehicleCollisionHandler : MonoBehaviour
 
             if (WorldSpeedController.Instance != null)
             {
-                WorldSpeedController.Instance.ApplySpeedPenalty(highPenalty);
+                WorldSpeedController.Instance.ApplySpeedPenalty(isRepeatBarricade ? repeatBarricadePenalty : highPenalty);
             }
         }
 

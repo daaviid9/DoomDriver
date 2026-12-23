@@ -20,4 +20,13 @@ public class CollisionDamageRulesTests
         Assert.AreEqual(25, CollisionDamageRules.ScaleByClosingSpeed(4f, 5f, 5f, 25, 100));
         Assert.AreEqual(100, CollisionDamageRules.ScaleByClosingSpeed(6f, 5f, 5f, 25, 100));
     }
+
+    [Test]
+    public void ResolveBarricadeDamage_UsesReducedDamageOnlyForRepeatHitInSameGroup()
+    {
+        Assert.AreEqual(30, CollisionDamageRules.ResolveBarricadeDamage(spawnGroupId: 5, lastHitGroupId: 0, firstHitDamage: 30, repeatHitDamage: 10));
+        Assert.AreEqual(10, CollisionDamageRules.ResolveBarricadeDamage(spawnGroupId: 5, lastHitGroupId: 5, firstHitDamage: 30, repeatHitDamage: 10));
+        Assert.AreEqual(30, CollisionDamageRules.ResolveBarricadeDamage(spawnGroupId: 6, lastHitGroupId: 5, firstHitDamage: 30, repeatHitDamage: 10));
+        Assert.AreEqual(30, CollisionDamageRules.ResolveBarricadeDamage(spawnGroupId: 0, lastHitGroupId: 0, firstHitDamage: 30, repeatHitDamage: 10));
+    }
 }
