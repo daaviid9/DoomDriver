@@ -3,12 +3,16 @@ using UnityEngine;
 
 namespace DoomDriver.Progression
 {
-    public sealed class MonetizedBrainrotEffect : IRunPerkEffect
+    public sealed class MonetizedBrainrotEffect : IDeliveryLifecyclePerkEffect
     {
+        public const float MaxPayoutPerDelivery = 8.0f;
+
         private float payoutPerReel;
+        private float pendingPayout;
         private bool isActive;
 
         public RoguelikePerkType PerkType => RoguelikePerkType.MonetizedBrainrot;
+        public float PendingPayout => pendingPayout;
 
         public void OnPerkLevelChanged(int newLevel, float primaryValue, float secondaryValue)
         {
@@ -20,29 +24,55 @@ namespace DoomDriver.Progression
         {
             if (!isActive || payoutPerReel <= 0f) return;
 
+            float remaining = Mathf.Max(0f, MaxPayoutPerDelivery - pendingPayout);
+            if (remaining <= 0f) return;
+
+            float added = Mathf.Min(payoutPerReel, remaining);
+            pendingPayout += added;
+            Debug.Log($"<color=#34D399>[MonetizedBrainrot]</color> Reel banked +{added:F2}€ (pending {pendingPayout:F2}/{MaxPayoutPerDelivery:F2}€ — paid on delivery).");
+        }
+
+        public void HandleDeliveryCompleted()
+        {
+            if (pendingPayout <= 0f) return;
+
+            float payout = Mathf.Round(pendingPayout * 100f) / 100f;
+            pendingPayout = 0f;
+
             if (WalletManager.Instance != null)
             {
-                WalletManager.Instance.AddFunds(payoutPerReel);
+                WalletManager.Instance.AddFunds(payout);
             }
 
             if (ShiftManager.Instance != null)
             {
-                ShiftManager.Instance.RecordBonusEarnings(payoutPerReel);
+                ShiftManager.Instance.RecordBonusEarnings(payout);
             }
 
-            Debug.Log($"<color=#34D399>[MonetizedBrainrot]</color> Reel completed: +{payoutPerReel:F2}€");
+            Debug.Log($"<color=#34D399>[MonetizedBrainrot]</color> Delivery completed — paid out +{payout:F2}€!");
+        }
+
+        public void OnDeliveryStarted()
+        {
+            pendingPayout = 0f;
+        }
+
+        public void OnDeliveryEnded()
+        {
+            pendingPayout = 0f;
         }
 
         public void OnReset()
         {
             isActive = false;
             payoutPerReel = 0f;
+            pendingPayout = 0f;
         }
     }
 
     public sealed class PostReelAdrenalineEffect : ITickablePerkEffect, IDeliveryLifecyclePerkEffect
     {
-        private const float AdrenalineTimerScale = 0.5f;
+        private const float AdrenalineTimerScale = 0.7f;
 
         private readonly WorldSpeedController speedController;
         private readonly DeliveryProgressTracker progressTracker;

@@ -221,6 +221,7 @@ namespace DoomDriver.Progression
 
         private void HandleTargetDistanceReached(DeliveryOrder order, bool isOvertime, float overtimePenalty, float elapsedSeconds)
         {
+            monetizedBrainrotEffect?.HandleDeliveryCompleted();
             vipExpressEffect?.HandleDeliveryTargetReached(order, isOvertime, elapsedSeconds);
         }
 

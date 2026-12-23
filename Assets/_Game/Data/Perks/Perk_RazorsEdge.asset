@@ -15,12 +15,14 @@ MonoBehaviour:
   id: RazorsEdge
   perkType: 19
   title: "Razor's Edge"
-  description: 'Raises the RAZOR near-miss multiplier by +{0:0} (base x2), so the tightest dodges pay the most.'
-  statSummary: '+{0:0} RAZOR MULT'
+  description: 'Raises the RAZOR near-miss multiplier by +{0:0} (base x2) and the per-delivery cap by +{1:0}%.'
+  statSummary: '+{0:0} RAZOR • +{1:0}% CAP'
   icon: {fileID: 0}
   rarity: {fileID: 11400000, guid: 7b2c4e91a03d4851b6a7c8d9e0f10012, type: 2}
   maxLevel: 2
   levelValues:
   - 1
   - 2
-  secondaryLevelValues: []
+  secondaryLevelValues:
+  - 15
+  - 30

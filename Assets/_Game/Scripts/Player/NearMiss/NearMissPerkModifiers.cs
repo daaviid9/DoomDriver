@@ -29,13 +29,17 @@ namespace DoomDriver.NearMiss
         /// <summary>Clip Farming: XP multiplier for a RAZOR near-miss.</summary>
         public float RazorXpMultiplier { get; }
 
+        /// <summary>Razor's Edge: extra +% on the per-delivery near-miss cap (independent of Adrenaline Junkie).</summary>
+        public float CapBonusPercent { get; }
+
         public NearMissPerkModifiers(
             float bonusPercent,
             float razorMultiplierBonus,
             float streakTimeoutPercent,
             int streakShields,
             float xpPerNearMiss,
-            float razorXpMultiplier)
+            float razorXpMultiplier,
+            float capBonusPercent = 0f)
         {
             BonusPercent = Math.Max(0f, bonusPercent);
             RazorMultiplierBonus = Math.Max(0f, razorMultiplierBonus);
@@ -43,6 +47,7 @@ namespace DoomDriver.NearMiss
             StreakShields = Math.Max(0, streakShields);
             XpPerNearMiss = Math.Max(0f, xpPerNearMiss);
             RazorXpMultiplier = Math.Max(1f, razorXpMultiplier);
+            CapBonusPercent = Math.Max(0f, capBonusPercent);
         }
 
         public decimal BonusMultiplier => 1m + (decimal)BonusPercent / 100m;
@@ -58,10 +63,10 @@ namespace DoomDriver.NearMiss
                 settings.StreakTimeoutSeconds * (1f + StreakTimeoutPercent / 100f));
         }
 
-        /// <summary>Cap fraction raised by the same % as the bonus, so Adrenaline Junkie is not eaten by the cap.</summary>
+        /// <summary>Cap fraction raised by Adrenaline Junkie and Razor's Edge so high multipliers are not wasted.</summary>
         public decimal ApplyToCapFraction(decimal capFraction)
         {
-            return capFraction * BonusMultiplier;
+            return capFraction * (1m + ((decimal)BonusPercent + (decimal)CapBonusPercent) / 100m);
         }
 
         public float CalculateXp(NearMissTier tier)

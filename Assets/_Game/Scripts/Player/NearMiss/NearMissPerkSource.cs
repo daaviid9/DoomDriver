@@ -18,7 +18,8 @@ namespace DoomDriver.NearMiss
                 streakTimeoutPercent: progression.GetPerkValue(RoguelikePerkType.Daredevil),
                 streakShields: UnityEngine.Mathf.RoundToInt(progression.GetPerkSecondaryValue(RoguelikePerkType.Daredevil)),
                 xpPerNearMiss: progression.GetPerkValue(RoguelikePerkType.ClipFarming),
-                razorXpMultiplier: progression.GetPerkSecondaryValue(RoguelikePerkType.ClipFarming));
+                razorXpMultiplier: progression.GetPerkSecondaryValue(RoguelikePerkType.ClipFarming),
+                capBonusPercent: progression.GetPerkSecondaryValue(RoguelikePerkType.RazorsEdge));
         }
     }
 }

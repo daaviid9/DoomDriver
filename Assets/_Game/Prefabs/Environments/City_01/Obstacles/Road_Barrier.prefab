@@ -140,7 +140,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ObstacleData
   obstacleType: 1
-  damageAmount: 100
+  damageAmount: 30
   placement: 2
   preventConeCrusher: 0
   engineLoop: {fileID: 0}
