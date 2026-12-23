@@ -15,11 +15,11 @@ namespace DoomDriver.Traffic
 
         [Header("Cruise Speed (min / max per vehicle class, player cruises at 12)")]
         [Tooltip("Cars, taxi, police. Speeds below 5.5 are raised to it, or the player (minimum 5) could not avoid a car in an open lane.")]
-        [SerializeField] private Vector2 smallSpeed = new Vector2(9f, 11f);
+        [SerializeField] private Vector2 smallSpeed = new Vector2(12f, 15f);
         [Tooltip("Pickup, ambulance.")]
-        [SerializeField] private Vector2 mediumSpeed = new Vector2(8f, 9.5f);
+        [SerializeField] private Vector2 mediumSpeed = new Vector2(10.5f, 12.5f);
         [Tooltip("Bus, truck, fire truck.")]
-        [SerializeField] private Vector2 heavySpeed = new Vector2(6.5f, 8f);
+        [SerializeField] private Vector2 heavySpeed = new Vector2(9.5f, 11.5f);
 
         [Header("Density & Spawning")]
         [Tooltip("Average distance between cars, all lanes together. Smaller = denser traffic.")]
@@ -70,7 +70,7 @@ namespace DoomDriver.Traffic
         [SerializeField, Min(0.5f)] private float yieldSeconds = 6f;
         [SerializeField, Min(0.1f)] private float yieldSignalSeconds = 0.6f;
         [SerializeField, Min(1f)] private float yieldMergeGap = 3f;
-        [SerializeField, Min(6f)] private float yieldMaxSpeed = 16f;
+        [SerializeField, Min(6f)] private float yieldMaxSpeed = 20f;
 
         [Header("Fairness To The Player")]
         [Tooltip("Minimum gap left to the player once a merge into the player's lane is finished.")]
@@ -85,7 +85,12 @@ namespace DoomDriver.Traffic
         [SerializeField, Min(10f)] private float forkPathDistance = 50f;
         [SerializeField, Min(20f)] private float forkLaneChangeCutoff = 90f;
         [SerializeField, Min(20f)] private float forkSpawnMargin = 75f;
-        [Tooltip("Cars closer than this in front of the player speed up on the fork approach and right after a turn.")]
+        [Tooltip("Distance before the fork center where cars begin braking to their cornering speed.")]
+        [SerializeField, Min(10f)] private float forkSlowdownDistance = 22f;
+        [SerializeField, Min(5.5f)] private float smallTurnSpeed = 13.5f;
+        [SerializeField, Min(5.5f)] private float mediumTurnSpeed = 12.2f;
+        [SerializeField, Min(5.5f)] private float heavyTurnSpeed = 11.2f;
+        [Tooltip("Cars closer than this in front of the player speed up right after a turn.")]
         [SerializeField, Min(5f)] private float courtesyGap = 25f;
         [SerializeField, Min(10f)] private float courtesyDistance = 60f;
         [SerializeField, Min(0.1f)] private float courtesyAcceleration = 5f;
@@ -150,6 +155,7 @@ namespace DoomDriver.Traffic
         public float ForkPathDistance => forkPathDistance;
         public float ForkLaneChangeCutoff => forkLaneChangeCutoff;
         public float ForkSpawnMargin => forkSpawnMargin;
+        public float ForkSlowdownDistance => forkSlowdownDistance;
         public float CourtesyGap => courtesyGap;
         public float CourtesyDistance => courtesyDistance;
         public float CourtesyAcceleration => courtesyAcceleration;
@@ -174,6 +180,15 @@ namespace DoomDriver.Traffic
                 : vehicleClass == TrafficVehicleClass.Medium ? mediumSpeed
                 : smallSpeed;
             return Mathf.Max(CarFollowing.OpenLaneFloorSpeed, range.x + (range.y - range.x) * roll);
+        }
+
+        /// <summary>Realistic Y-fork cornering speed for one vehicle class.</summary>
+        public float TurnSpeedFor(TrafficVehicleClass vehicleClass)
+        {
+            float speed = vehicleClass == TrafficVehicleClass.Heavy ? heavyTurnSpeed
+                : vehicleClass == TrafficVehicleClass.Medium ? mediumTurnSpeed
+                : smallTurnSpeed;
+            return Mathf.Max(CarFollowing.OpenLaneFloorSpeed, speed);
         }
     }
 }

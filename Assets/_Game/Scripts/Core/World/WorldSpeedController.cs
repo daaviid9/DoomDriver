@@ -1,6 +1,7 @@
 using UnityEngine;
 using DoomDriver.Economy;
 using DoomDriver.Progression;
+using DoomDriver.Traffic;
 
 /// <summary>
 /// Controls the speed and acceleration of the moving world during driving.
@@ -25,8 +26,8 @@ public class WorldSpeedController : MonoBehaviour
     [Tooltip("Acceleration rate when player holds gas (W / Up / Stick Up)")]
     [SerializeField] private float playerAccelerationRate = 10f;
 
-    [Tooltip("Deceleration rate when player releases gas, returning to base cruise speed")]
-    [SerializeField] private float naturalDecelerationRate = 6f;
+    [Tooltip("Deceleration rate when player releases gas, coasting naturally toward minSpeed")]
+    [SerializeField] private float naturalDecelerationRate = 2.5f;
 
     [Tooltip("Player active braking deceleration rate (S / Down / Stick Down)")]
     [SerializeField] private float playerBrakeDeceleration = 14f;
@@ -38,6 +39,14 @@ public class WorldSpeedController : MonoBehaviour
     [Tooltip("Deceleration rate applied when hard braking (e.g., at red lights)")]
     [SerializeField] private float brakeDeceleration = 20f;
     private bool isBraking = false;
+
+    [Header("Fork Approach Brake Assist")]
+    [SerializeField] private TrafficManager trafficManager;
+    [SerializeField, Min(0f)] private float forkApproachAssistDistance = 30f;
+    [SerializeField, Min(1f)] private float forkApproachFollowGap = 20f;
+    [SerializeField, Min(1f)] private float forkApproachSafeGap = 6f;
+    [SerializeField, Min(1f)] private float forkApproachDeceleration = 14f;
+    [SerializeField, Min(1f)] private float forkApproachMaxClosingSpeed = 10f;
 
     private InputSystem_Actions controls;
     private float heavyFootBonusPercent = 0f;
@@ -70,6 +79,7 @@ public class WorldSpeedController : MonoBehaviour
         }
 
         controls = new InputSystem_Actions();
+        if (trafficManager == null) trafficManager = FindFirstObjectByType<TrafficManager>();
         currentSpeed = 0f;
     }
 
@@ -128,7 +138,6 @@ public class WorldSpeedController : MonoBehaviour
 
         float effectiveTopSpeed = TopSpeed;
         float effectiveAccel = EffectiveAccelerationRate;
-        float effectiveCruise = DefaultCruiseSpeed;
         float previousSpeed = currentSpeed;
 
         if (forwardInput > 0.05f)
@@ -149,14 +158,29 @@ public class WorldSpeedController : MonoBehaviour
         }
         else
         {
-            // No forward/backward input: auto-cruise behavior converging to effectiveCruise
-            if (!Mathf.Approximately(currentSpeed, effectiveCruise))
+            // No forward/backward input: coast down naturally toward minSpeed (never auto-accelerate after braking).
+            if (currentSpeed > minSpeed)
             {
-                float convergeRate = adrenalineBonusPercent > 0.01f && currentSpeed < effectiveCruise
-                    ? effectiveAccel
-                    : naturalDecelerationRate;
-                currentSpeed = Mathf.MoveTowards(currentSpeed, effectiveCruise, convergeRate * Time.deltaTime);
+                currentSpeed = Mathf.MoveTowards(currentSpeed, minSpeed, naturalDecelerationRate * Time.deltaTime);
             }
+        }
+
+        // Fork approach automatic braking assist when the player is not holding gas (W).
+        if (forwardInput <= 0.05f && trafficManager != null && forkApproachAssistDistance > 0f
+            && trafficManager.TryGetLeadCarOnForkApproach(forkApproachAssistDistance, out float leadGap, out float leadSpeed)
+            && TrafficSimulation.ComputeTurnAssist(
+                currentSpeed,
+                leadGap,
+                leadSpeed,
+                forkApproachFollowGap,
+                forkApproachSafeGap,
+                forkApproachDeceleration,
+                forkApproachMaxClosingSpeed,
+                out float assistTarget,
+                out float assistDecel)
+            && currentSpeed > assistTarget)
+        {
+            currentSpeed = Mathf.MoveTowards(currentSpeed, Mathf.Max(minSpeed, assistTarget), assistDecel * Time.deltaTime);
         }
 
         if (!Mathf.Approximately(previousSpeed, currentSpeed))
@@ -181,6 +205,17 @@ public class WorldSpeedController : MonoBehaviour
     public void SetBraking(bool braking)
     {
         isBraking = braking;
+    }
+
+    /// <summary>
+    /// Smoothly matches the speed of a lead car during a scripted turn (never accelerates, never drops below minSpeed).
+    /// </summary>
+    public void MatchTurnLeadSpeed(float targetSpeed, float deceleration, float dt)
+    {
+        if (currentSpeed <= targetSpeed) return;
+        float clamped = Mathf.Max(minSpeed, targetSpeed);
+        currentSpeed = Mathf.MoveTowards(currentSpeed, clamped, Mathf.Max(0f, deceleration) * dt);
+        OnSpeedChanged?.Invoke(currentSpeed);
     }
 
     /// <summary>

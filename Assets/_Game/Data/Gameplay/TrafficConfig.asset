@@ -14,9 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.Traffic.TrafficConfig
   settings:
     laneDistance: 3
-    smallSpeed: {x: 9, y: 11}
-    mediumSpeed: {x: 8, y: 9.5}
-    heavySpeed: {x: 6.5, y: 8}
+    smallSpeed: {x: 12, y: 15}
+    mediumSpeed: {x: 10.5, y: 12.5}
+    heavySpeed: {x: 9.5, y: 11.5}
     metersPerCar: 22
     spacingJitter: 0.35
     maxCars: 12
@@ -47,7 +47,7 @@ MonoBehaviour:
     yieldSeconds: 6
     yieldSignalSeconds: 0.6
     yieldMergeGap: 3
-    yieldMaxSpeed: 16
+    yieldMaxSpeed: 20
     playerMergeGap: 15
     playerMergeSeconds: 2.5
     playerSideClearance: 10
@@ -55,6 +55,10 @@ MonoBehaviour:
     forkPathDistance: 50
     forkLaneChangeCutoff: 90
     forkSpawnMargin: 75
+    forkSlowdownDistance: 22
+    smallTurnSpeed: 13.5
+    mediumTurnSpeed: 12.2
+    heavyTurnSpeed: 11.2
     courtesyGap: 25
     courtesyDistance: 60
     courtesyAcceleration: 5

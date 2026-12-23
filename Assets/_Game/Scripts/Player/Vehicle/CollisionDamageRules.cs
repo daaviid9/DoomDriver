@@ -14,4 +14,14 @@ public static class CollisionDamageRules
         float t = Math.Min(1f, (closingSpeed - minSpeed) / (maxSpeed - minSpeed));
         return (int)Math.Round(minDamage + (maxDamage - minDamage) * t);
     }
+
+    /// <summary>
+    /// Damage for a roadwork barricade/cone hit: full damage on the first piece of a site,
+    /// reduced damage on subsequent pieces of the same site so every hit still registers.
+    /// </summary>
+    public static int ResolveBarricadeDamage(int spawnGroupId, int lastHitGroupId, int firstHitDamage, int repeatHitDamage)
+    {
+        bool isRepeatInSameGroup = spawnGroupId != 0 && spawnGroupId == lastHitGroupId;
+        return isRepeatInSameGroup ? Math.Max(0, repeatHitDamage) : Math.Max(0, firstHitDamage);
+    }
 }

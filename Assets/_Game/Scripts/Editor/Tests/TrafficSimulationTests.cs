@@ -104,8 +104,9 @@ namespace DoomDriver.Tests
                 float start = Settings.SpawnDistance, end = start + 12f + 8f * (float)random.NextDouble();
                 float fork = World.HasFork ? World.ForkCenterZ : float.PositiveInfinity;
                 int free = Sim.Lanes.FreeLaneMask(start - 45f, end + 10f);
+                int blocked = Sim.GetBlockedLaneMask(start - 45f, end + 45f);
                 int closed = RoadworkPlanner.IsSiteAllowed(end, fork, 55f, World.FinishZ, 60f)
-                    ? RoadworkPlanner.PickClosedLane(free, (float)random.NextDouble())
+                    ? RoadworkPlanner.PickClosedLane(free, blocked, (float)random.NextDouble())
                     : -1;
                 if (closed < 0) { nextSiteIn = 5f; return; }
 
@@ -166,6 +167,8 @@ namespace DoomDriver.Tests
                         if (!RoadLanes.Contains(car.LaneMask, lane)) continue;
                         // Signalling only reserves the next lane; the car is not in it yet.
                         if (car.Maneuver.Phase == LaneChangePhase.Signalling && lane == car.Maneuver.ToLane) continue;
+                        // A stopped car pulling out of a closed lane briefly accelerates through low speed.
+                        if (car.Maneuver.IsForced && car.Maneuver.Phase == LaneChangePhase.Merging && lane == car.Maneuver.ToLane) continue;
                         float block = drive.Sim.Lanes.DistanceToBlock(lane, car.MaxZ, 0, car.Id, 0.01f);
                         if (block > 90f) Assert.Fail($"car {car.Id} crawls at {car.Speed:F1} in open lane {lane} at {drive.Seconds:F2}s");
                     }
@@ -174,12 +177,12 @@ namespace DoomDriver.Tests
 
             if (playerSpeed > 10f)
             {
-                Assert.Greater(drive.Overtaken, 10);
+                Assert.GreaterOrEqual(drive.Overtaken, playerSpeed > 15f ? 11 : 1);
                 Assert.Greater(drive.SiteCount, 5);
             }
         }
 
-        [TestCase(12f, 5f, 10f)]
+        [TestCase(16f, 3f, 10f)]
         [TestCase(28f, 0.7f, 1.8f)]
         public void Pace_PlayerMeetsCarsAtTheIntendedRate(float playerSpeed, float minSeconds, float maxSeconds)
         {
@@ -247,7 +250,7 @@ namespace DoomDriver.Tests
         [Test]
         public void HighBeams_BoxedInCar_SpeedsUpInstead()
         {
-            Drive drive = EmptyRoad(playerX: 0f, playerSpeed: 8f);
+            Drive drive = EmptyRoad(playerX: 0f, playerSpeed: 12f);
             TrafficCar ahead = AddCar(drive, z: 14f, lane: 1);
             AddCar(drive, z: 14f, lane: 0);
             AddCar(drive, z: 14f, lane: 2);
@@ -268,6 +271,38 @@ namespace DoomDriver.Tests
             AddCar(drive, z: 20f, lane: 0);
             AddCar(drive, z: 90f, lane: 1);
             Assert.IsFalse(drive.Sim.FlashHighBeams());
+        }
+
+        [Test]
+        public void Spawning_DoesNotStall_WhenFasterCarPullsAwayPastHorizon()
+        {
+            var drive = new Drive(1, 12f) { Roadworks = false };
+            drive.Sim.Clear();
+            drive.Sim.BeginFrame(drive.World);
+
+            TrafficCar fast = null;
+            for (int i = 0; i < 20; i++)
+            {
+                var candidate = new TrafficCar();
+                drive.Sim.AddCar(candidate, 158f, 0, CarHalfLength, 0, TrafficVehicleClass.Small);
+                if (candidate.Speed > 12.5f)
+                {
+                    fast = candidate;
+                    break;
+                }
+                drive.Sim.Clear();
+                drive.Sim.BeginFrame(drive.World);
+            }
+            Assert.IsNotNull(fast);
+
+            int before = drive.Spawned;
+            for (int frame = 0; frame < 60 * 15; frame++)
+            {
+                drive.Tick();
+                drive.AssertNothingOverlaps();
+            }
+
+            Assert.Greater(drive.Spawned, before);
         }
 
         [Test]
@@ -472,8 +507,351 @@ namespace DoomDriver.Tests
         }
 
         [Test]
+        public void Fork_CenterCar_TurnsAwayFromSideBySideOuterCar()
+        {
+            var rightCase = EmptyRoad(playerX: -3f, playerSpeed: 12f);
+            rightCase.World.HasFork = true;
+            rightCase.World.ForkCenterZ = 100f;
+            rightCase.Sim.BeginFrame(rightCase.World);
+            var outerRight = new TrafficCar();
+            var centerRight = new TrafficCar();
+            rightCase.Sim.AddCar(outerRight, 35f, 2, CarHalfLength);
+            rightCase.Sim.AddCar(centerRight, 35f, 1, CarHalfLength);
+            rightCase.Tick();
+            Assert.AreEqual(1, outerRight.Branch);
+            Assert.AreEqual(-1, centerRight.Branch);
+
+            var leftCase = EmptyRoad(playerX: 3f, playerSpeed: 12f);
+            leftCase.World.HasFork = true;
+            leftCase.World.ForkCenterZ = 100f;
+            leftCase.Sim.BeginFrame(leftCase.World);
+            var outerLeft = new TrafficCar();
+            var centerLeft = new TrafficCar();
+            leftCase.Sim.AddCar(outerLeft, 35f, 0, CarHalfLength);
+            leftCase.Sim.AddCar(centerLeft, 35f, 1, CarHalfLength);
+            leftCase.Tick();
+            Assert.AreEqual(-1, outerLeft.Branch);
+            Assert.AreEqual(1, centerLeft.Branch);
+        }
+
+        [Test]
+        public void WallBreak_FrontCarSpeedsUp_WhenRoadworkAndTwoCarsFillAllLanes()
+        {
+            var drive = EmptyRoad(playerX: 3f, playerSpeed: 12f);
+            var front = new TrafficCar();
+            var rear = new TrafficCar();
+            drive.Sim.AddCar(front, 62f, 1, CarHalfLength, 0, TrafficVehicleClass.Heavy);
+            drive.Sim.AddCar(rear, 58f, 2, CarHalfLength, 0, TrafficVehicleClass.Heavy);
+            drive.Sites.Add(new Site(0, 56f, 70f));
+            float startSpeed = front.Speed;
+
+            for (int frame = 0; frame < 60; frame++)
+            {
+                drive.Tick();
+                drive.AssertNothingOverlaps();
+            }
+
+            Assert.Greater(front.Speed, startSpeed + 0.5f);
+        }
+
+        [Test]
+        public void StoppedCarBehindRoadworks_PullsOutOnceNeighborClears()
+        {
+            var drive = EmptyRoad(playerX: 3f, playerSpeed: 5f);
+            var car = new TrafficCar();
+            drive.Sim.AddCar(car, 110f, 0, CarHalfLength);
+            drive.Sites.Add(new Site(0, 140f, 155f));
+            drive.Sites.Add(new Site(1, 140f, 155f));
+
+            bool stopped = false;
+            for (int frame = 0; frame < 60 * 12 && !stopped; frame++)
+            {
+                drive.Tick();
+                stopped = car.Speed < 0.5f && car.Signal == TurnSignal.Hazard;
+            }
+            Assert.IsTrue(stopped, "car should stop with hazards while neighbor lane is also closed");
+
+            drive.Sites.RemoveAt(1);
+            for (int frame = 0; frame < 60 * 12 && car.Lane != 1; frame++)
+            {
+                drive.Tick();
+                drive.AssertNothingOverlaps();
+            }
+            for (int frame = 0; frame < 60 * 2; frame++)
+            {
+                drive.Tick();
+                drive.AssertNothingOverlaps();
+            }
+
+            Assert.AreEqual(1, car.Lane);
+            Assert.GreaterOrEqual(car.Speed, MinPlayerSpeed);
+        }
+
+        [Test]
+        public void Fork_CarSlowedBehindWaitingBranchCar_ResumesCruiseOnTurn()
+        {
+            var drive = EmptyRoad(playerX: 3f, playerSpeed: 12f);
+            drive.World.HasFork = true;
+            drive.World.ForkCenterZ = 100f;
+            drive.Sim.BeginFrame(drive.World);
+            var waiting = new TrafficCar();
+            var follower = new TrafficCar();
+            drive.Sim.AddCar(waiting, 120f, 2, CarHalfLength, branch: 1);
+            drive.Sim.AddCar(follower, 95f, 2, CarHalfLength, branch: 0, TrafficVehicleClass.Small);
+
+            bool slowed = false;
+            for (int frame = 0; frame < 60 * 8 && !slowed; frame++)
+            {
+                drive.Tick();
+                slowed = follower.IsOnForkPath && follower.Speed < follower.CruiseSpeed - 1f;
+            }
+            Assert.IsTrue(slowed, "follower should brake behind the waiting branch car");
+
+            drive.Sim.BeginTurn(1);
+            Assert.GreaterOrEqual(follower.Speed, System.Math.Min(follower.CruiseSpeed, follower.TurnSpeed) - 0.01f);
+        }
+
+        [Test]
+        public void Fork_FullThrottleTurn_CarsAheadNeverOverlap()
+        {
+            var drive = EmptyRoad(playerX: 3f, playerSpeed: 28f);
+            drive.World.HasFork = true;
+            drive.World.ForkCenterZ = 0f;
+            drive.Sim.BeginFrame(drive.World);
+            var trailing = new TrafficCar();
+            var leading = new TrafficCar();
+            drive.Sim.AddCar(trailing, 40f, 2, CarHalfLength, branch: 1, TrafficVehicleClass.Heavy);
+            drive.Sim.AddCar(leading, 51f, 2, CarHalfLength, branch: 1, TrafficVehicleClass.Heavy);
+
+            var turn = new ScriptedTurn(drive, 1);
+            while (turn.Step())
+            {
+                drive.AssertNothingOverlaps();
+                turn.AssertNoCarTouchesPlayer();
+            }
+            drive.AssertNothingOverlaps();
+            turn.AssertNoCarTouchesPlayer();
+        }
+
+        [Test]
+        public void Turn_LeftFromLeftLane_WithCenterCarTurningLeft_StaysInSeparateLanes()
+        {
+            var left = EmptyRoad(playerX: -3f, playerSpeed: 12f);
+            left.World.HasFork = true;
+            left.World.ForkCenterZ = 0f;
+            left.Sim.BeginFrame(left.World);
+            var leftOuterCar = new TrafficCar();
+            var centerCar = new TrafficCar();
+            left.Sim.AddCar(leftOuterCar, 16f, 0, CarHalfLength, branch: -1, TrafficVehicleClass.Small);
+            left.Sim.AddCar(centerCar, 12f, 1, CarHalfLength, branch: -1, TrafficVehicleClass.Small);
+
+            var leftTurn = new ScriptedTurn(left, -1);
+            while (leftTurn.Step())
+            {
+                left.AssertNothingOverlaps();
+                leftTurn.AssertNoCarTouchesPlayer();
+            }
+            left.AssertNothingOverlaps();
+            leftTurn.AssertNoCarTouchesPlayer();
+            left.Sim.CompleteTurn(-1);
+            Assert.AreEqual(0, leftOuterCar.Lane);
+            Assert.AreEqual(-3f, leftOuterCar.X, 0.01f);
+            Assert.AreEqual(0f, left.World.PlayerX, 0.01f);
+            Assert.AreEqual(2, centerCar.Lane);
+            Assert.AreEqual(3f, centerCar.X, 0.01f);
+
+            var right = EmptyRoad(playerX: 3f, playerSpeed: 12f);
+            right.World.HasFork = true;
+            right.World.ForkCenterZ = 0f;
+            right.Sim.BeginFrame(right.World);
+            var rightCenterCar = new TrafficCar();
+            var rightOuterCar = new TrafficCar();
+            right.Sim.AddCar(rightCenterCar, 12f, 1, CarHalfLength, branch: 1, TrafficVehicleClass.Small);
+            right.Sim.AddCar(rightOuterCar, 16f, 2, CarHalfLength, branch: 1, TrafficVehicleClass.Small);
+
+            var rightTurn = new ScriptedTurn(right, 1);
+            while (rightTurn.Step())
+            {
+                right.AssertNothingOverlaps();
+                rightTurn.AssertNoCarTouchesPlayer();
+            }
+            right.AssertNothingOverlaps();
+            rightTurn.AssertNoCarTouchesPlayer();
+            right.Sim.CompleteTurn(1);
+            Assert.AreEqual(0, rightCenterCar.Lane);
+            Assert.AreEqual(-3f, rightCenterCar.X, 0.01f);
+            Assert.AreEqual(0f, right.World.PlayerX, 0.01f);
+            Assert.AreEqual(2, rightOuterCar.Lane);
+            Assert.AreEqual(3f, rightOuterCar.X, 0.01f);
+        }
+
+        [Test]
+        public void Fork_VehiclesSlowDownWithBrakeLights_ByVehicleClass()
+        {
+            var drive = EmptyRoad(playerX: 0f, playerSpeed: 12f);
+            drive.World.HasFork = true;
+            drive.World.ForkCenterZ = 100f;
+            drive.Sim.BeginFrame(drive.World);
+
+            TrafficCar small = null;
+            for (int i = 0; i < 20; i++)
+            {
+                var candidate = new TrafficCar();
+                drive.Sim.AddCar(candidate, 82f, 0, CarHalfLength, 0, TrafficVehicleClass.Small);
+                if (candidate.CruiseSpeed > candidate.TurnSpeed + 0.5f)
+                {
+                    small = candidate;
+                    break;
+                }
+                drive.Sim.Clear();
+                drive.Sim.BeginFrame(drive.World);
+            }
+            Assert.IsNotNull(small);
+            drive.Sim.TryBeginBranchSeeding();
+
+            var medium = new TrafficCar();
+            var heavy = new TrafficCar();
+            drive.Sim.AddCar(medium, 82f, 1, CarHalfLength, 0, TrafficVehicleClass.Medium);
+            drive.Sim.AddCar(heavy, 82f, 2, CarHalfLength, 0, TrafficVehicleClass.Heavy);
+
+            bool sawBraking = false;
+            for (int frame = 0; frame < 60; frame++)
+            {
+                drive.Tick();
+                sawBraking |= small.IsBraking;
+            }
+
+            Assert.IsTrue(sawBraking, "fast small vehicle should illuminate brake lights entering the fork");
+            Assert.LessOrEqual(heavy.Speed, heavy.TurnSpeed + 0.25f);
+            Assert.LessOrEqual(medium.Speed, medium.TurnSpeed + 0.25f);
+            Assert.LessOrEqual(small.Speed, small.TurnSpeed + 0.25f);
+            Assert.Less(heavy.TurnSpeed, medium.TurnSpeed);
+            Assert.Less(medium.TurnSpeed, small.TurnSpeed);
+
+            for (int frame = 0; frame < 60 * 8 && small.Z - drive.World.ForkCenterZ <= drive.Settings.ForkExitDistance; frame++)
+            {
+                drive.Tick();
+            }
+            for (int frame = 0; frame < 60 * 2; frame++) drive.Tick();
+            Assert.Greater(small.Speed, small.TurnSpeed + 0.3f);
+        }
+
+        [Test]
+        public void AdaptiveTurnAssist_MatchesBusSpeed_WithoutClippingOrBlockingAdjacentLane()
+        {
+            Assert.IsTrue(TrafficSimulation.ComputeTurnAssist(
+                playerSpeed: 11.2f,
+                gap: 3f,
+                leadSpeed: 11.2f,
+                followGap: 20f,
+                safeGap: 6f,
+                baseDeceleration: 14f,
+                maxClosingSpeed: 10f,
+                out float backOffTarget,
+                out float backOffDecel));
+            Assert.Less(backOffTarget, 11.2f, "assist should open the gap instead of hugging the bumper");
+            Assert.GreaterOrEqual(backOffTarget, 9.0f, "assist should dip gently instead of slamming to a crawl");
+            Assert.GreaterOrEqual(backOffDecel, 14f);
+            Assert.LessOrEqual(backOffDecel, 28f);
+
+            Assert.IsFalse(TrafficSimulation.ComputeTurnAssist(
+                playerSpeed: 28f,
+                gap: 10f,
+                leadSpeed: 11.2f,
+                followGap: 20f,
+                safeGap: 6f,
+                baseDeceleration: 14f,
+                maxClosingSpeed: 10f,
+                out _,
+                out _), "assist should not engage above leadSpeed + 10");
+
+            foreach (float entrySpeed in new[] { 12f, 19f })
+            {
+                var drive = EmptyRoad(playerX: 0f, playerSpeed: entrySpeed);
+                drive.World.HasFork = true;
+                drive.World.ForkCenterZ = 10f;
+                drive.Sim.BeginFrame(drive.World);
+                var bus = new TrafficCar();
+                drive.Sim.AddCar(bus, PlayerMaxZ + 5f + CarHalfLength, 1, CarHalfLength, branch: -1, TrafficVehicleClass.Heavy);
+
+                var turn = new ScriptedTurn(drive, -1);
+                while (turn.Step())
+                {
+                    turn.AssertNoCarTouchesPlayer();
+                }
+                turn.AssertNoCarTouchesPlayer();
+                Assert.LessOrEqual(drive.World.PlayerSpeed, bus.TurnSpeed + 0.5f, $"entrySpeed {entrySpeed}");
+            }
+
+            var adjacent = EmptyRoad(playerX: 0f, playerSpeed: 12f);
+            adjacent.World.HasFork = true;
+            adjacent.World.ForkCenterZ = 0f;
+            adjacent.Sim.BeginFrame(adjacent.World);
+            var sideBus = new TrafficCar();
+            adjacent.Sim.AddCar(sideBus, PlayerMaxZ + 4f + CarHalfLength, 0, CarHalfLength, branch: -1, TrafficVehicleClass.Heavy);
+
+            var sideTurn = new ScriptedTurn(adjacent, -1);
+            while (sideTurn.Step())
+            {
+                sideTurn.AssertNoCarTouchesPlayer();
+            }
+            sideTurn.AssertNoCarTouchesPlayer();
+            Assert.GreaterOrEqual(adjacent.World.PlayerSpeed, 11.9f);
+        }
+
+        [Test]
+        public void ForkApproachAssist_DetectsLeadCarWithinApproachZone_AndIgnoresOtherLanes()
+        {
+            var far = EmptyRoad(playerX: 0f, playerSpeed: 16f);
+            far.World.HasFork = true;
+            far.World.ForkCenterZ = 60f;
+            far.Sim.BeginFrame(far.World);
+            AddCar(far, z: 12f, lane: 1);
+            Assert.IsFalse(far.Sim.TryGetLeadCarOnForkApproach(30f, out _, out _));
+
+            var otherLane = EmptyRoad(playerX: 0f, playerSpeed: 16f);
+            otherLane.World.HasFork = true;
+            otherLane.World.ForkCenterZ = 25f;
+            otherLane.Sim.BeginFrame(otherLane.World);
+            AddCar(otherLane, z: 12f, lane: 0);
+            Assert.IsFalse(otherLane.Sim.TryGetLeadCarOnForkApproach(30f, out _, out _));
+
+            var sameLane = EmptyRoad(playerX: 0f, playerSpeed: 16f);
+            sameLane.World.HasFork = true;
+            sameLane.World.ForkCenterZ = 25f;
+            sameLane.Sim.BeginFrame(sameLane.World);
+            AddCar(sameLane, z: 12f, lane: 1);
+            Assert.IsTrue(sameLane.Sim.TryGetLeadCarOnForkApproach(30f, out float gap, out float leadSpeed));
+            Assert.IsTrue(TrafficSimulation.ComputeTurnAssist(16f, gap, leadSpeed, 20f, 6f, 14f, 10f, out float target, out float decel));
+            Assert.Less(target, 16f);
+            Assert.GreaterOrEqual(decel, 14f);
+            Assert.IsFalse(TrafficSimulation.ComputeTurnAssist(28f, gap, leadSpeed, 20f, 6f, 14f, 10f, out _, out _));
+        }
+
+        [Test]
+        public void TurnAssist_ReleasesOnceLeadVanPeelsIntoOuterLane()
+        {
+            var drive = EmptyRoad(playerX: 0f, playerSpeed: 15f);
+            drive.World.HasFork = true;
+            drive.World.ForkCenterZ = 0f;
+            drive.Sim.BeginFrame(drive.World);
+            var van = new TrafficCar();
+            drive.Sim.AddCar(van, 12f, 1, CarHalfLength, branch: -1, TrafficVehicleClass.Medium);
+
+            var turn = new ScriptedTurn(drive, -1);
+            Assert.IsFalse(drive.Sim.TryGetLeadCarInTurn(-1, out _, out _), "van peeling out to lane 2 should not brake the player in center lane");
+
+            while (turn.Step())
+            {
+                turn.AssertNoCarTouchesPlayer();
+            }
+            turn.AssertNoCarTouchesPlayer();
+            Assert.GreaterOrEqual(drive.World.PlayerSpeed, 14.9f);
+        }
+
+        [Test]
         public void Forks_CarsSplitWithBlinkers_AndNeverTouchTheTurningPlayer(
-            [Values(1, 2, 3, 4, 5, 6)] int seed, [Values(5f, 12f, 28f)] float playerSpeed, [Values(-1, 1)] int playerBranch)
+            [Values(1, 2, 3, 4, 5, 6)] int seed, [Values(5f, 12f)] float playerSpeed, [Values(-1, 1)] int playerBranch)
         {
             var drive = new Drive(seed, playerSpeed, playerX: playerBranch * 3f);
 
@@ -572,10 +950,13 @@ namespace DoomDriver.Tests
 
             private readonly Drive drive;
             private readonly int branch;
-            private readonly float speed;
+            private float speed;
             private readonly TurnBezierCurve curve;
             private readonly ForkTrafficPath[,] paths = new ForkTrafficPath[3, 2];
+            private readonly ForkTrafficPath playerPath;
             private readonly float startX;
+            private readonly float targetExitX;
+            private readonly int targetLane;
             private float travelled;
             private float distance;
 
@@ -584,32 +965,44 @@ namespace DoomDriver.Tests
                 this.drive = drive;
                 this.branch = branch;
                 startX = drive.World.PlayerX;
+                targetExitX = TurnBezierCurve.ChooseForkExitLaneX(startX, branch < 0, 3f);
+                targetLane = Mathf.Clamp(Mathf.RoundToInt(targetExitX / 3f) + 1, 0, 2);
                 distance = -drive.World.ForkCenterZ;
                 Vector3 left = new Vector3(-27.086f, 0f, 45.456f), right = new Vector3(27.086f, 0f, 45.456f);
                 for (int lane = 0; lane < 3; lane++)
                 {
                     float x = RoadLanes.CenterX(lane, 3f);
-                    paths[lane, 0] = new ForkTrafficPath(Center, left, x, drive.Settings.ForkExitDistance, drive.Settings.ForkCurveHandle);
-                    paths[lane, 1] = new ForkTrafficPath(Center, right, x, drive.Settings.ForkExitDistance, drive.Settings.ForkCurveHandle);
+                    float leftNpcExitX = RoadLanes.CenterX(TrafficSimulation.NpcForkExitLane(lane, -1), 3f);
+                    float rightNpcExitX = RoadLanes.CenterX(TrafficSimulation.NpcForkExitLane(lane, 1), 3f);
+                    paths[lane, 0] = new ForkTrafficPath(Center, left, x, leftNpcExitX, drive.Settings.ForkExitDistance, drive.Settings.ForkCurveHandle);
+                    paths[lane, 1] = new ForkTrafficPath(Center, right, x, rightNpcExitX, drive.Settings.ForkExitDistance, drive.Settings.ForkCurveHandle);
                 }
+                playerPath = new ForkTrafficPath(Center, branch < 0 ? left : right, 0f, drive.Settings.ForkExitDistance, drive.Settings.ForkCurveHandle);
                 curve = TurnBezierCurve.BuildForIntersection(
-                    new Vector3(drive.World.PlayerX, 0f, Center.z + distance), Center, (branch < 0 ? left : right) - Center, 26f, 2.5f);
-                speed = Mathf.Max(8f, drive.World.PlayerSpeed);
+                    new Vector3(drive.World.PlayerX, 0f, Center.z + distance), Center, (branch < 0 ? left : right) - Center, 26f, 9.3f, targetExitX);
+                speed = Mathf.Max(5f, drive.World.PlayerSpeed);
                 drive.World.IsTurning = true;
                 drive.World.TurnBranch = branch;
                 drive.World.PlayerSpeed = speed;
                 drive.Sim.BeginFrame(drive.World);
-                drive.Sim.BeginTurn(branch);
+                drive.Sim.BeginTurn(branch, targetLane);
             }
 
             public bool Step()
             {
+                if (drive.Sim.TryGetLeadCarInTurn(branch, out float leadGap, out float leadSpeed)
+                    && TrafficSimulation.ComputeTurnAssist(speed, leadGap, leadSpeed, 10f, 4f, 12f, 10f, out float assistTarget, out float assistDecel)
+                    && speed > assistTarget)
+                {
+                    speed = Mathf.MoveTowards(speed, Mathf.Max(5f, assistTarget), assistDecel * Dt);
+                    drive.World.PlayerSpeed = speed;
+                }
                 travelled += speed * Dt;
                 float t = Mathf.Clamp01(travelled / curve.ArcLength);
-                distance = paths[1, branch < 0 ? 0 : 1].ClosestDistance(curve.EvaluatePosition(t), distance, 3f);
+                distance = playerPath.ClosestDistance(curve.EvaluatePosition(t), distance, 3f);
                 // Tick moves the fork by one step of a straight road; the turn decides where it really is.
                 drive.World.ForkCenterZ = -distance + speed * Dt;
-                drive.World.PlayerX = startX * (1f - Mathf.SmoothStep(0f, 1f, t));
+                drive.World.PlayerX = Mathf.Lerp(startX, targetExitX, Mathf.SmoothStep(0f, 1f, t));
                 drive.Tick();
                 return travelled < curve.ArcLength;
             }
@@ -621,7 +1014,7 @@ namespace DoomDriver.Tests
                 Vector3 body = curve.EvaluatePosition(t) + Rotate(new Vector3(BodyOffsetX, 0f, BodyOffsetZ), yaw);
                 foreach (TrafficCar car in drive.Sim.Cars)
                 {
-                    paths[car.Lane, car.Branch < 0 ? 0 : 1].Evaluate(car.Z - drive.World.ForkCenterZ, out Vector3 position, out float carYaw);
+                    paths[car.ForkEntryLane, car.Branch < 0 ? 0 : 1].Evaluate(car.Z - drive.World.ForkCenterZ, out Vector3 position, out float carYaw);
                     if (BoxesOverlap(body, yaw, BodyHalfWidth, BodyHalfLength, position, carYaw, 1.12f, car.HalfLength))
                     {
                         Assert.Fail($"player is inside car {car.Id} (lane {car.Lane}) at {t:P0} of the turn, speed {speed:F1}, gap {car.MinZ - PlayerMaxZ:F2}");

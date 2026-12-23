@@ -27,8 +27,10 @@ namespace DoomDriver.Traffic
 
         private readonly List<TrafficVehicle> vehicles = new List<TrafficVehicle>(24);
         private readonly List<ObstacleData> activeHazards = new List<ObstacleData>(24);
-        // Indexed by [lane, 0 = left branch / 1 = right branch].
+        // Indexed by [entryLane, 0 = left branch / 1 = right branch]. NPCs exit into the opposite outer lane.
         private readonly ForkTrafficPath[,] forkPaths = new ForkTrafficPath[RoadLanes.Count, 2];
+        // Indexed by [0 = left branch -> lane 0, 1 = right branch -> lane 2].
+        private readonly ForkTrafficPath[] playerForkPaths = new ForkTrafficPath[2];
 
         private TrafficSimulation simulation;
         private TrafficSettings settings;
@@ -40,6 +42,7 @@ namespace DoomDriver.Traffic
         private bool needsInitialCars;
         // How far the player is past the fork center, measured along the same path as the cars.
         private float turnTravelled;
+        private int turnLane = 1;
 
         /// <summary>Live traffic cars for near-miss detection.</summary>
         public IReadOnlyList<ObstacleData> ActiveHazards => activeHazards;
@@ -48,6 +51,36 @@ namespace DoomDriver.Traffic
         public int GetFreeLaneMask(float minZ, float maxZ)
         {
             return simulation != null ? simulation.Lanes.FreeLaneMask(minZ, maxZ) : RoadLanes.AllMask;
+        }
+
+        /// <summary>Lanes blocked by static obstacles or stuck/stopped cars in a Z range.</summary>
+        public int GetBlockedLaneMask(float minZ, float maxZ)
+        {
+            return simulation != null ? simulation.GetBlockedLaneMask(minZ, maxZ) : 0;
+        }
+
+        /// <summary>Nearest active car ahead in the player's corridor during a scripted Y-fork turn.</summary>
+        public bool TryGetLeadCarInTurn(out float gap, out float leadSpeed)
+        {
+            if (simulation == null || !world.IsTurning)
+            {
+                gap = float.PositiveInfinity;
+                leadSpeed = 0f;
+                return false;
+            }
+            return simulation.TryGetLeadCarInTurn(world.TurnBranch, out gap, out leadSpeed);
+        }
+
+        /// <summary>Nearest active car ahead in the player's corridor when approaching a Y-fork.</summary>
+        public bool TryGetLeadCarOnForkApproach(float approachDistance, out float gap, out float leadSpeed)
+        {
+            if (simulation == null)
+            {
+                gap = float.PositiveInfinity;
+                leadSpeed = 0f;
+                return false;
+            }
+            return simulation.TryGetLeadCarOnForkApproach(approachDistance, out gap, out leadSpeed);
         }
 
         private void Awake()
@@ -178,7 +211,7 @@ namespace DoomDriver.Traffic
         {
             Vector3 localPlayer = fork.transform.InverseTransformPoint(playerBody.transform.position);
             float range = TurnSearchRange + world.PlayerSpeed * Time.deltaTime;
-            turnTravelled = forkPaths[1, world.TurnBranch < 0 ? 0 : 1].ClosestDistance(localPlayer, turnTravelled, range);
+            turnTravelled = playerForkPaths[world.TurnBranch < 0 ? 0 : 1].ClosestDistance(localPlayer, turnTravelled, range);
             world.ForkCenterZ = world.PlayerZ - turnTravelled;
         }
 
@@ -247,7 +280,7 @@ namespace DoomDriver.Traffic
         private void ApplyForkPose(TrafficVehicle vehicle)
         {
             TrafficCar car = vehicle.Car;
-            vehicle.ApplyForkPose(fork.transform, forkPaths[car.Lane, car.Branch < 0 ? 0 : 1], car.Z - world.ForkCenterZ);
+            vehicle.ApplyForkPose(fork.transform, forkPaths[car.ForkEntryLane, car.Branch < 0 ? 0 : 1], car.Z - world.ForkCenterZ);
         }
 
         private void HandleVehicleHit(TrafficVehicle vehicle) => simulation.Remove(vehicle.Car);
@@ -301,6 +334,7 @@ namespace DoomDriver.Traffic
             simulation.Clear();
             world.IsTurning = false;
             world.SecondsSinceTurn = float.PositiveInfinity;
+            turnLane = 1;
             if (nextFork != null) SetFork(nextFork);
         }
 
@@ -321,13 +355,18 @@ namespace DoomDriver.Traffic
             for (int lane = 0; lane < RoadLanes.Count; lane++)
             {
                 float laneX = RoadLanes.CenterX(lane, settings.LaneDistance);
-                forkPaths[lane, 0] = PathTo(DashboardNavigationSource.Maneuver.ForkLeft, laneX);
-                forkPaths[lane, 1] = PathTo(DashboardNavigationSource.Maneuver.ForkRight, laneX);
+                float leftNpcExitX = RoadLanes.CenterX(TrafficSimulation.NpcForkExitLane(lane, -1), settings.LaneDistance);
+                float rightNpcExitX = RoadLanes.CenterX(TrafficSimulation.NpcForkExitLane(lane, 1), settings.LaneDistance);
+                forkPaths[lane, 0] = PathTo(DashboardNavigationSource.Maneuver.ForkLeft, laneX, leftNpcExitX);
+                forkPaths[lane, 1] = PathTo(DashboardNavigationSource.Maneuver.ForkRight, laneX, rightNpcExitX);
             }
 
-            ForkTrafficPath PathTo(DashboardNavigationSource.Maneuver side, float laneX)
+            playerForkPaths[0] = PathTo(DashboardNavigationSource.Maneuver.ForkLeft, 0f, 0f);
+            playerForkPaths[1] = PathTo(DashboardNavigationSource.Maneuver.ForkRight, 0f, 0f);
+
+            ForkTrafficPath PathTo(DashboardNavigationSource.Maneuver side, float entryLaneX, float exitLaneX)
             {
-                return new ForkTrafficPath(center, chunk.GetBranchExitLocalPosition(side), laneX, settings.ForkExitDistance, settings.ForkCurveHandle);
+                return new ForkTrafficPath(center, chunk.GetBranchExitLocalPosition(side), entryLaneX, exitLaneX, settings.ForkExitDistance, settings.ForkCurveHandle);
             }
         }
 
@@ -336,9 +375,12 @@ namespace DoomDriver.Traffic
             if (chunk != fork) return;
             world.IsTurning = true;
             world.TurnBranch = isLeft ? -1 : 1;
+            turnLane = turnExecutor != null ? turnExecutor.ActiveTurnTargetLane : 1;
+            float liveSpeed = WorldSpeedController.Instance != null ? WorldSpeedController.Instance.CurrentSpeed : 0f;
+            world.PlayerSpeed = Mathf.Max(turnExecutor.MinTurnSpeed, liveSpeed);
             // Continue from this frame's sample, so cars on the fork do not jump by one frame of travel.
             turnTravelled = world.PlayerZ - world.ForkCenterZ;
-            simulation.BeginTurn(world.TurnBranch);
+            simulation.BeginTurn(world.TurnBranch, turnLane);
         }
 
         private void HandleTurnCompleted(RoadChunk chunk, bool isLeft)
@@ -346,19 +388,27 @@ namespace DoomDriver.Traffic
             if (chunk != fork || !world.IsTurning) return;
 
             MeasureTurn();
-            simulation.CompleteTurn(world.TurnBranch);
-            // The branch is straight ahead now, so each car's world Z is its road position.
+            // Sample final world Z from each surviving car's entry-lane fork path before CompleteTurn resets lanes.
+            int branch = world.TurnBranch;
+            int branchIdx = isLeft ? 0 : 1;
             for (int i = 0; i < vehicles.Count; i++)
             {
                 TrafficVehicle vehicle = vehicles[i];
-                vehicle.ApplyForkPose(fork.transform, forkPaths[vehicle.Car.Lane, isLeft ? 0 : 1], vehicle.Car.Z - world.ForkCenterZ);
+                if (vehicle.Car.Branch != branch || !vehicle.Car.IsOnForkPath) continue;
+                vehicle.ApplyForkPose(fork.transform, forkPaths[vehicle.Car.ForkEntryLane, branchIdx], vehicle.Car.Z - world.ForkCenterZ);
                 simulation.SetRoadPosition(vehicle.Car, vehicle.transform.position.z);
-                vehicle.ApplyRoadPose();
+            }
+
+            simulation.CompleteTurn(branch);
+            for (int i = 0; i < vehicles.Count; i++)
+            {
+                vehicles[i].ApplyRoadPose();
             }
 
             world.HasFork = false;
             world.IsTurning = false;
             world.SecondsSinceTurn = 0f;
+            turnLane = 1;
             SetFork(nextFork);
         }
     }

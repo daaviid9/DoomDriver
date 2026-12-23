@@ -53,6 +53,8 @@ public class VehicleMovement : MonoBehaviour
     [SerializeField, Min(0f)] private float sharpTurnYaw = 4.5f;
     [SerializeField, Min(0f)] private float sharpTurnRoll = 3.0f;
     [SerializeField, Range(0f, 1f)] private float sharpWheelRatio = 0.7f;
+    [Tooltip("Brief grace period after a scripted turn during which traffic car collisions stay ignored.")]
+    [SerializeField, Min(0f)] private float postTurnCarCollisionGrace = 0.45f;
 
     [Header("Modular Sub-Components")]
     [SerializeField] private VehicleInputReader inputReader;
@@ -68,8 +70,10 @@ public class VehicleMovement : MonoBehaviour
     private Coroutine easeToCenterCoroutine;
     private bool isTurnManeuverActive = false;
     private Coroutine turnManeuverCoroutine;
+    private float lastTurnEndTime = -999f;
 
     public bool IsTurnManeuverActive => isTurnManeuverActive;
+    public bool IsInPostTurnGrace => Time.time - lastTurnEndTime < postTurnCarCollisionGrace;
     public SteeringMode CurrentMode => steeringMode;
     public int TargetLane => targetLane;
     public float LateralVelocity => lateralVelocity;
@@ -384,6 +388,11 @@ public class VehicleMovement : MonoBehaviour
 
     public void EndTurnManeuver()
     {
+        EndTurnManeuver(0f);
+    }
+
+    public void EndTurnManeuver(float finalX)
+    {
         if (turnManeuverCoroutine != null)
         {
             StopCoroutine(turnManeuverCoroutine);
@@ -393,7 +402,10 @@ public class VehicleMovement : MonoBehaviour
         isTurnManeuverActive = false;
         isManeuvering = false;
         lateralVelocity = 0f;
-        transform.position = new Vector3(0f, transform.position.y, transform.position.z);
+        lastTurnEndTime = Time.time;
+        transform.position = new Vector3(finalX, transform.position.y, transform.position.z);
+        lastX = finalX;
+        targetLane = Mathf.Clamp(Mathf.RoundToInt(finalX / laneDistance) + 1, 0, 2);
         bodyRoll?.ResetRoll();
         transform.localRotation = Quaternion.identity;
         steeringWheelVisual?.ResetRotation();
@@ -435,6 +447,7 @@ public class VehicleMovement : MonoBehaviour
     public void ResetMovement()
     {
         EndTurnManeuver();
+        lastTurnEndTime = -999f;
 
         if (easeToCenterCoroutine != null)
         {

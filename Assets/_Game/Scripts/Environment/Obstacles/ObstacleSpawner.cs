@@ -10,6 +10,8 @@ public class ObstacleSpawner : MonoBehaviour
 {
     private const float PrepopulateStep = 5f;
     private const float RetryDistance = 5f;
+    private const float BarricadeCorridorMargin = 45f;
+    private const float GutterRoadworkMargin = 15f;
 
     public static ObstacleSpawner Instance { get; private set; }
 
@@ -170,11 +172,15 @@ public class ObstacleSpawner : MonoBehaviour
         float endZ = startZ + length;
         if (!RoadworkPlanner.IsSiteAllowed(endZ, GetForkCenterZ(), forkClearance, GetFinishZ(), finishClearance)) return false;
 
+        PruneNullObstacles();
+        if (HasBarricadeInZRange(startZ - BarricadeCorridorMargin, endZ + BarricadeCorridorMargin)) return false;
+
         int freeLanes = trafficManager != null ? trafficManager.GetFreeLaneMask(startZ - trafficClearance, endZ + 10f) : RoadLanes.AllMask;
-        int closedLane = RoadworkPlanner.PickClosedLane(freeLanes, Random.value);
+        int blockedLanes = trafficManager != null ? trafficManager.GetBlockedLaneMask(startZ - BarricadeCorridorMargin, endZ + BarricadeCorridorMargin) : 0;
+        int closedLane = RoadworkPlanner.PickClosedLane(freeLanes, blockedLanes, Random.value);
         if (closedLane < 0) return false;
 
-        PruneNullObstacles();
+        ClearEdgeObstaclesInZRange(startZ - GutterRoadworkMargin, endZ + GutterRoadworkMargin);
         SpawnClosedLane(closedLane, startZ, length, nextSpawnGroupId++);
         return true;
     }
@@ -213,6 +219,7 @@ public class ObstacleSpawner : MonoBehaviour
         if (targetZ > GetForkCenterZ() - forkClearance * 0.5f || targetZ > GetFinishZ()) return false;
 
         PruneNullObstacles();
+        if (HasBarricadeInZRange(targetZ - GutterRoadworkMargin, targetZ + GutterRoadworkMargin)) return false;
         float side = Random.value < 0.5f ? -1f : 1f;
         ObstacleData prop = Spawn(PickRandom(gutterProps), 0f, targetZ, ObstacleType.Edge, nextSpawnGroupId++);
 
@@ -297,6 +304,39 @@ public class ObstacleSpawner : MonoBehaviour
         obstacles.Clear();
         Instance.metersToRoadwork = Random.Range(0f, Instance.roadworkSpacing.x);
         Instance.metersToGutterProp = Random.Range(0f, Instance.gutterSpacing.x);
+    }
+
+    private bool HasBarricadeInZRange(float minZ, float maxZ)
+    {
+        for (int i = 0; i < activeObstacles.Count; i++)
+        {
+            ObstacleData obs = activeObstacles[i];
+            if (obs == null || obs.obstacleType != ObstacleType.Barricade) continue;
+            float z = obs.transform.position.z;
+            if (z >= minZ && z <= maxZ) return true;
+        }
+        return false;
+    }
+
+    private void ClearEdgeObstaclesInZRange(float minZ, float maxZ)
+    {
+        for (int i = activeObstacles.Count - 1; i >= 0; i--)
+        {
+            ObstacleData obs = activeObstacles[i];
+            if (obs == null)
+            {
+                activeObstacles.RemoveAt(i);
+                continue;
+            }
+
+            if (obs.obstacleType != ObstacleType.Edge) continue;
+            float z = obs.transform.position.z;
+            if (z >= minZ && z <= maxZ)
+            {
+                activeObstacles.RemoveAt(i);
+                Destroy(obs.gameObject);
+            }
+        }
     }
 
     private void PruneNullObstacles()

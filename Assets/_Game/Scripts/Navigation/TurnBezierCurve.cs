@@ -28,20 +28,33 @@ namespace DoomDriver.Navigation
             Vector3 intersectionCenterLocal,
             Vector3 branchForwardLocal,
             float exitDistancePastCenter,
-            float handleLength)
+            float handleLength,
+            float exitLateralOffset = 0f)
         {
             Vector3 flatBranchDir = new Vector3(branchForwardLocal.x, 0f, branchForwardLocal.z);
             if (flatBranchDir.sqrMagnitude < 0.0001f) flatBranchDir = Vector3.forward;
             flatBranchDir.Normalize();
 
+            Vector3 branchRight = new Vector3(flatBranchDir.z, 0f, -flatBranchDir.x);
             Vector3 p0 = new Vector3(entryLocalPos.x, 0f, entryLocalPos.z);
-            Vector3 p3 = new Vector3(intersectionCenterLocal.x, 0f, intersectionCenterLocal.z) + flatBranchDir * exitDistancePastCenter;
+            Vector3 p3 = new Vector3(intersectionCenterLocal.x, 0f, intersectionCenterLocal.z)
+                       + flatBranchDir * exitDistancePastCenter
+                       + branchRight * exitLateralOffset;
 
             float safeHandle = Mathf.Max(0.5f, handleLength);
             Vector3 p1 = p0 + Vector3.forward * safeHandle;
             Vector3 p2 = p3 - flatBranchDir * safeHandle;
 
             return new TurnBezierCurve(p0, p1, p2, p3);
+        }
+
+        /// <summary>
+        /// Places the player in the center lane (0) on Y-fork exits while outer-lane NPCs stay outer and
+        /// center-lane NPCs peel out to the opposite outer lane.
+        /// </summary>
+        public static float ChooseForkExitLaneX(float entryX, bool isLeft, float laneDistance = 3f)
+        {
+            return 0f;
         }
 
         public Vector3 EvaluatePosition(float t)

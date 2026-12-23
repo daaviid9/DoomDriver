@@ -14,14 +14,17 @@ namespace DoomDriver.Traffic
         private const float StuckSpeed = 2f;
         private const float StandstillSpeed = 0.5f;
         /// <summary>Up to here both branches are still (almost) the same road, so a car can switch without a jump.</summary>
-        private const float BranchFlipDistance = 2f;
+        private const float BranchFlipDistance = 5f;
         private const int MaxYieldingCars = 3;
         private const float YieldChainGap = 20f;
         /// <summary>Drivers stuck behind something slower look for a gap this much more often.</summary>
         private const float ImpatienceFactor = 5f;
         private const float BranchSplitDistance = 12f;
-        private const float TurnPaceGap = 45f;
         private const float BrakeLightDeceleration = 1.8f;
+        private const float MinHorizonClosingSpeed = 1f;
+        private const float ForcedPullOutAcceleration = 3.5f;
+        private const float ForcedPullOutClearance = 2.0f;
+        private const float ForcedPullOutTargetClearance = 40f;
 
         private readonly TrafficSettings settings;
         private readonly Random random;
@@ -37,6 +40,9 @@ namespace DoomDriver.Traffic
         public IReadOnlyList<TrafficCar> Cars => cars;
         /// <summary>Lane occupancy of the last frame, shared with the static obstacle spawner.</summary>
         public LaneReservationMap Lanes => map;
+
+        /// <summary>Lanes blocked by static obstacles or stuck/stopped cars inside the Z range.</summary>
+        public int GetBlockedLaneMask(float minZ, float maxZ) => map.BlockedLaneMask(minZ, maxZ, StuckSpeed);
 
         /// <summary>Raised when a car left the road for good and its GameObject can be recycled.</summary>
         public event Action<TrafficCar> OnCarRemoved;
@@ -131,14 +137,17 @@ namespace DoomDriver.Traffic
         {
             spawnZ = settings.SpawnDistance;
             if (world.IsTurning || !IsSpawnAllowedAt(spawnZ)) return false;
+            if (world.PlayerSpeed <= settings.CruiseSpeedFor(TrafficVehicleClass.Heavy, 0f)) return false;
 
             int count = 0;
             float farthest = 0f;
             for (int i = 0; i < cars.Count; i++)
             {
-                if (cars[i].IsWaitingOnBranch) continue;
+                TrafficCar car = cars[i];
+                if (car.IsWaitingOnBranch) continue;
                 count++;
-                farthest = Math.Max(farthest, cars[i].Z);
+                if (car.Z > spawnZ && car.Speed >= world.PlayerSpeed) continue;
+                farthest = Math.Max(farthest, car.Z);
             }
             return count < settings.MaxCars && spawnZ - farthest >= nextSpacing;
         }
@@ -150,12 +159,27 @@ namespace DoomDriver.Traffic
             return z < world.FinishZ - 5f;
         }
 
+        /// <summary>
+        /// Outer-lane NPCs stay in their outer lane (0->0 on left, 2->2 on right); center-lane NPCs peel out to the
+        /// opposite outer lane (1->2 on left, 1->0 on right), keeping the center lane (1) open for the player.
+        /// </summary>
+        public static int NpcForkExitLane(int entryLane, int branch)
+        {
+            if (branch < 0) return entryLane == 0 ? 0 : 2;
+            return entryLane == 2 ? 2 : 0;
+        }
+
         /// <summary>Random lane with room for a car at Z that still leaves another lane free next to it.</summary>
         public bool TryPickSpawnLane(float z, float halfLength, int branch, out int lane)
         {
             float room = halfLength + settings.WallWindow;
             int free = map.FreeLaneMask(z - room, z + room, branch);
             lane = LaneChangePlanner.NoLane;
+            if (branch != 0)
+            {
+                lane = RoadLanes.Pick(free & 0b101, (float)random.NextDouble());
+                return lane >= 0;
+            }
             if (RoadLanes.CountLanes(free) < 2) return false;
 
             int open = free & ~map.StaticLaneMask(z - room, z + room + settings.RoadworkLookAhead * 0.5f);
@@ -168,10 +192,19 @@ namespace DoomDriver.Traffic
             car.Id = nextId++;
             car.HalfLength = halfLength;
             car.Lane = lane;
+            car.ForkEntryLane = lane;
             car.X = RoadLanes.CenterX(lane, settings.LaneDistance);
             car.Yaw = 0f;
             car.Z = z;
-            car.CruiseSpeed = settings.CruiseSpeedFor(vehicleClass, (float)random.NextDouble());
+            float cruise = settings.CruiseSpeedFor(vehicleClass, (float)random.NextDouble());
+            if (branch == 0 && z >= settings.SpawnDistance - 1f)
+            {
+                float minCruise = settings.CruiseSpeedFor(vehicleClass, 0f);
+                cruise = Math.Min(cruise, Math.Max(minCruise, world.PlayerSpeed - MinHorizonClosingSpeed));
+            }
+            car.CruiseSpeed = cruise;
+            car.VehicleClass = vehicleClass;
+            car.TurnSpeed = settings.TurnSpeedFor(vehicleClass);
             car.Speed = branch == 0 ? car.CruiseSpeed : settings.BranchHoldSpeed;
             car.Maneuver = default;
             car.VoluntaryTimer = RollVoluntaryTimer();
@@ -247,7 +280,7 @@ namespace DoomDriver.Traffic
         // ---------------------------------------------------------------- World turn
 
         /// <summary>The player committed to a branch and has no control until the turn completes.</summary>
-        public void BeginTurn(int branch)
+        public void BeginTurn(int branch, int playerTargetLane = 1)
         {
             for (int i = cars.Count - 1; i >= 0; i--)
             {
@@ -258,20 +291,205 @@ namespace DoomDriver.Traffic
                     continue;
                 }
 
-                // The turn ends in the center lane: a center car level with the player takes the other branch.
+                // When the player exits into the center lane, a center car close ahead takes the other branch.
                 // One that is already on the curve cannot; it pulls away instead (see UpdateSpeed).
-                bool isLevel = car.MinZ < world.PlayerMaxZ + settings.HardGap;
+                bool isLevel = car.MinZ < world.PlayerMaxZ + (playerTargetLane == 1 ? 4f : settings.HardGap);
                 bool canStillSwitch = car.Z - world.ForkCenterZ < BranchFlipDistance;
                 if (car.Lane == 1 && car.Branch == branch && isLevel && canStillSwitch)
                 {
                     car.Branch = -branch;
                 }
-                if (car.Branch == branch && car.IsWaitingOnBranch)
+                if (car.Branch == branch)
                 {
-                    car.IsWaitingOnBranch = false;
-                    car.Speed = car.CruiseSpeed;
+                    if (car.IsWaitingOnBranch)
+                    {
+                        car.IsWaitingOnBranch = false;
+                        car.Speed = car.CruiseSpeed;
+                    }
+                    else if (car.IsOnForkPath)
+                    {
+                        float resumeTarget = IsInForkCorner(car) ? Math.Min(car.CruiseSpeed, car.TurnSpeed) : car.CruiseSpeed;
+                        if (car.Speed < resumeTarget) car.Speed = resumeTarget;
+                    }
                 }
             }
+        }
+
+        /// <summary>Nearest active car ahead in the player's actual lateral corridor during a scripted Y-fork turn.</summary>
+        public bool TryGetLeadCarInTurn(int branch, out float gap, out float leadSpeed)
+        {
+            TrafficCar nearest = null;
+            for (int i = 0; i < cars.Count; i++)
+            {
+                TrafficCar car = cars[i];
+                if (car.IsWaitingOnBranch || car.Branch != branch) continue;
+                if (car.MaxZ < world.PlayerMinZ) continue;
+
+                float lateralClearance = 1.12f + world.PlayerHalfWidth + (car.HalfLength > 3.2f ? 0.45f : 0.15f);
+                float carX = ForkLateralXAt(car, car.Z);
+                float gapToCar = car.MinZ - world.PlayerMaxZ;
+                bool blocksCurrentX = Math.Abs(carX - world.PlayerX) < lateralClearance;
+                bool blocksCenterEntry = gapToCar < 5.0f && Math.Abs(carX) < lateralClearance;
+                if (!blocksCurrentX && !blocksCenterEntry) continue;
+
+                if (gapToCar >= 3.5f)
+                {
+                    float closing = world.PlayerSpeed - car.Speed;
+                    float lookAheadTime = closing > 0.5f ? Math.Min(1.2f, (gapToCar - 2f) / closing) : 0.8f;
+                    float futureCarX = ForkLateralXAt(car, car.Z + car.Speed * lookAheadTime);
+                    if (Math.Abs(futureCarX - world.PlayerX) >= lateralClearance
+                        && Math.Abs(futureCarX) >= lateralClearance)
+                    {
+                        continue;
+                    }
+                }
+
+                if (nearest == null || car.MinZ < nearest.MinZ) nearest = car;
+            }
+
+            if (nearest == null)
+            {
+                gap = float.PositiveInfinity;
+                leadSpeed = 0f;
+                return false;
+            }
+
+            gap = nearest.MinZ - world.PlayerMaxZ;
+            leadSpeed = nearest.Speed;
+            return true;
+        }
+
+        /// <summary>
+        /// Nearest active car ahead in the player's lane corridor when approaching a Y-fork (before the scripted turn begins).
+        /// </summary>
+        public bool TryGetLeadCarOnForkApproach(float approachDistance, out float gap, out float leadSpeed)
+        {
+            if (!world.HasFork || world.IsTurning)
+            {
+                gap = float.PositiveInfinity;
+                leadSpeed = 0f;
+                return false;
+            }
+
+            float distToFork = world.ForkCenterZ - world.PlayerZ;
+            if (distToFork < 0f || distToFork > approachDistance)
+            {
+                gap = float.PositiveInfinity;
+                leadSpeed = 0f;
+                return false;
+            }
+
+            TrafficCar nearest = null;
+            for (int i = 0; i < cars.Count; i++)
+            {
+                TrafficCar car = cars[i];
+                if (car.IsWaitingOnBranch) continue;
+                if ((car.LaneMask & playerLaneMask) == 0 || car.MaxZ < world.PlayerMinZ) continue;
+                if (nearest == null || car.MinZ < nearest.MinZ) nearest = car;
+            }
+
+            if (nearest == null)
+            {
+                gap = float.PositiveInfinity;
+                leadSpeed = 0f;
+                return false;
+            }
+
+            gap = nearest.MinZ - world.PlayerMaxZ;
+            leadSpeed = nearest.Speed;
+            return true;
+        }
+
+        /// <summary>Nearest active car ahead matching the given lane mask during a scripted Y-fork turn.</summary>
+        public bool TryGetLeadCarInTurn(int branch, int laneMask, out float gap, out float leadSpeed)
+        {
+            TrafficCar nearest = null;
+            for (int i = 0; i < cars.Count; i++)
+            {
+                TrafficCar car = cars[i];
+                if (car.IsWaitingOnBranch || car.Branch != branch) continue;
+                if ((ForkLaneMaskOf(car) & laneMask) == 0 || car.MaxZ < world.PlayerMinZ) continue;
+                if (nearest == null || car.MinZ < nearest.MinZ) nearest = car;
+            }
+
+            if (nearest == null)
+            {
+                gap = float.PositiveInfinity;
+                leadSpeed = 0f;
+                return false;
+            }
+
+            gap = nearest.MinZ - world.PlayerMaxZ;
+            leadSpeed = nearest.Speed;
+            return true;
+        }
+
+        /// <summary>
+        /// Adaptive turn speed-matching (2A): keeps a generous safe gap behind slower trucks and backs off when
+        /// closer than safeGap so the player never rides 4 cm off a bumper during a scripted turn.
+        /// </summary>
+        public static bool ComputeTurnAssist(
+            float playerSpeed,
+            float gap,
+            float leadSpeed,
+            float followGap,
+            float safeGap,
+            float baseDeceleration,
+            float maxClosingSpeed,
+            out float targetSpeed,
+            out float deceleration)
+        {
+            if (gap > followGap)
+            {
+                targetSpeed = float.PositiveInfinity;
+                deceleration = 0f;
+                return false;
+            }
+
+            float closing = playerSpeed - leadSpeed;
+            if (maxClosingSpeed > 0f && closing > maxClosingSpeed)
+            {
+                targetSpeed = float.PositiveInfinity;
+                deceleration = 0f;
+                return false;
+            }
+
+            const float maxAssistDeceleration = 28f;
+            if (gap < safeGap)
+            {
+                float backOff = Math.Min(2.0f, (safeGap - gap) * 0.35f);
+                targetSpeed = Math.Max(CarFollowing.OpenLaneFloorSpeed, leadSpeed - backOff);
+                if (playerSpeed <= targetSpeed)
+                {
+                    targetSpeed = float.PositiveInfinity;
+                    deceleration = 0f;
+                    return false;
+                }
+
+                float stoppingRoom = gap - 2.0f;
+                float needed = closing > 0f
+                    ? (stoppingRoom > 0.4f ? (closing * closing) / (2f * stoppingRoom) * 1.25f : maxAssistDeceleration)
+                    : baseDeceleration;
+                deceleration = Math.Max(baseDeceleration, Math.Min(maxAssistDeceleration, needed));
+                return true;
+            }
+
+            if (closing <= 0f)
+            {
+                targetSpeed = float.PositiveInfinity;
+                deceleration = 0f;
+                return false;
+            }
+
+            float t = followGap > safeGap
+                ? Math.Max(0f, Math.Min(1f, (gap - safeGap) / (followGap - safeGap)))
+                : 0f;
+            targetSpeed = leadSpeed + closing * t;
+
+            float room = gap - 2.0f;
+            float decelNeeded = room > 0.4f ? (closing * closing) / (2f * room) * 1.25f : maxAssistDeceleration;
+            deceleration = Math.Max(baseDeceleration, Math.Min(maxAssistDeceleration, decelNeeded));
+            return true;
         }
 
         /// <summary>The chosen branch is the main road now. Call SetRoadPosition for the cars that are left.</summary>
@@ -286,10 +504,13 @@ namespace DoomDriver.Traffic
                     continue;
                 }
 
+                int exitLane = NpcForkExitLane(car.ForkEntryLane, branch);
                 car.Branch = 0;
                 car.IsOnForkPath = false;
                 car.IsWaitingOnBranch = false;
-                car.X = RoadLanes.CenterX(car.Lane, settings.LaneDistance);
+                car.Lane = exitLane;
+                car.ForkEntryLane = exitLane;
+                car.X = RoadLanes.CenterX(exitLane, settings.LaneDistance);
                 car.Yaw = 0f;
                 car.VoluntaryTimer = RollVoluntaryTimer();
             }
@@ -316,11 +537,12 @@ namespace DoomDriver.Traffic
                 car.Maneuver = default;
             }
 
-            // Outer lanes lead to their own side, the center lane splits.
-            if (car.Branch == 0) car.Branch = car.Lane == 0 ? -1 : car.Lane == 2 ? 1 : random.Next(2) == 0 ? -1 : 1;
+            // Outer lanes lead to their own side, the center lane avoids turning beside an outer-lane car.
+            if (car.Branch == 0) car.Branch = car.Lane == 0 ? -1 : car.Lane == 2 ? 1 : ChooseCenterForkBranch(car);
 
             if (distance >= -settings.ForkPathDistance)
             {
+                car.ForkEntryLane = car.Lane;
                 car.IsOnForkPath = true;
                 car.X = RoadLanes.CenterX(car.Lane, settings.LaneDistance);
                 car.Yaw = 0f;
@@ -365,10 +587,31 @@ namespace DoomDriver.Traffic
             }
         }
 
+        private int ChooseCenterForkBranch(TrafficCar car)
+        {
+            float minZ = car.MinZ - settings.WallWindow;
+            float maxZ = car.MaxZ + settings.WallWindow;
+            bool leftBusy = false;
+            bool rightBusy = false;
+
+            for (int i = 0; i < cars.Count; i++)
+            {
+                TrafficCar other = cars[i];
+                if (other == car || other.IsWaitingOnBranch) continue;
+                if (other.MaxZ < minZ || other.MinZ > maxZ) continue;
+                if (RoadLanes.Contains(other.LaneMask, 0)) leftBusy = true;
+                if (RoadLanes.Contains(other.LaneMask, 2)) rightBusy = true;
+            }
+
+            if (rightBusy && !leftBusy) return -1;
+            if (leftBusy && !rightBusy) return 1;
+            return random.Next(2) == 0 ? -1 : 1;
+        }
+
         private void UpdateMerging(TrafficCar car, float dt)
         {
             float previousX = car.X;
-            float pace = settings.MinMergeSpeed > 0f ? Math.Min(1f, car.Speed / settings.MinMergeSpeed) : 1f;
+            float pace = car.Maneuver.IsForced || settings.MinMergeSpeed <= 0f ? 1f : Math.Min(1f, car.Speed / settings.MinMergeSpeed);
             bool finished = car.Maneuver.TickMerge(dt * pace, settings.MergeSeconds);
 
             float fromX = RoadLanes.CenterX(car.Maneuver.FromLane, settings.LaneDistance);
@@ -445,7 +688,8 @@ namespace DoomDriver.Traffic
 
         private bool CanChangeTo(TrafficCar car, int lane, bool forced, float seconds, bool yielding = false)
         {
-            if (car.Speed < settings.MinMergeSpeed) return false;
+            bool isLowSpeedPullOut = forced && car.Speed < settings.MinMergeSpeed;
+            if (!isLowSpeedPullOut && car.Speed < settings.MinMergeSpeed) return false;
 
             float travel = car.Speed * seconds;
             if (world.HasFork)
@@ -457,8 +701,15 @@ namespace DoomDriver.Traffic
             float targetBlock = BlockDistance(car, lane);
             if (forced)
             {
-                // The merge must be finished before the closure: a car may never stop halfway into an open lane.
-                if (BlockDistance(car, car.Lane) < travel + 4f || targetBlock < travel + 10f) return false;
+                if (isLowSpeedPullOut)
+                {
+                    if (BlockDistance(car, car.Lane) < car.Speed * 1.5f + ForcedPullOutClearance || targetBlock < ForcedPullOutTargetClearance) return false;
+                }
+                else
+                {
+                    // The merge must be finished before the closure: a car may never stop halfway into an open lane.
+                    if (BlockDistance(car, car.Lane) < travel + 4f || targetBlock < travel + 10f) return false;
+                }
             }
             else
             {
@@ -471,10 +722,23 @@ namespace DoomDriver.Traffic
             }
 
             float mergeGap = yielding ? settings.YieldMergeGap : settings.MergeGap;
-            return LaneChangePlanner.HasGap(map, lane, car.MinZ, car.MaxZ, car.Speed, 0, car.Id, seconds, mergeGap)
+            bool hasGap;
+            if (isLowSpeedPullOut)
+            {
+                float pullOutGap = Math.Max(mergeGap, 18f);
+                float pullOutSeconds = seconds + 2.5f;
+                hasGap = LaneChangePlanner.HasGap(map, lane, car.MinZ, car.MaxZ, car.Speed, 0, car.Id, pullOutSeconds, pullOutGap)
+                    && LaneChangePlanner.HasGap(map, lane, car.MinZ, car.MaxZ, settings.MinMergeSpeed, 0, car.Id, pullOutSeconds, pullOutGap);
+            }
+            else
+            {
+                hasGap = LaneChangePlanner.HasGap(map, lane, car.MinZ, car.MaxZ, car.Speed, 0, car.Id, seconds, mergeGap);
+            }
+            float playerCheckSeconds = isLowSpeedPullOut ? seconds + 1.5f : seconds;
+            return hasGap
                 && LaneChangePlanner.IsFairToPlayer(
                     lane, car.MinZ, car.MaxZ, car.Speed, playerLaneMask,
-                    world.PlayerMinZ, world.PlayerMaxZ, world.PlayerSpeed, seconds, settings, yielding);
+                    world.PlayerMinZ, world.PlayerMaxZ, world.PlayerSpeed, playerCheckSeconds, settings, yielding);
         }
 
         private void UpdateSpeed(TrafficCar car, float dt)
@@ -489,16 +753,9 @@ namespace DoomDriver.Traffic
                 acceleration = settings.CourtesyAcceleration;
             }
 
-            float playerGap = car.MinZ - world.PlayerMaxZ;
-            bool sharesTheTurn = world.IsTurning && car.Branch == world.TurnBranch;
-            if (sharesTheTurn && playerGap < settings.TurnClearGap)
+            if (ShouldClearTheWay(car))
             {
-                desired = Math.Max(desired, world.PlayerSpeed + settings.TurnClearBoost);
-                acceleration = settings.TurnClearAcceleration;
-            }
-            else if (ShouldClearTheWay(car))
-            {
-                desired = Math.Max(desired, world.PlayerSpeed + 1f);
+                desired = Math.Max(desired, Math.Min(car.CruiseSpeed + 2f, world.PlayerSpeed + 1f));
                 acceleration = settings.CourtesyAcceleration;
             }
             else if (IsFrontOfWall(car))
@@ -506,42 +763,56 @@ namespace DoomDriver.Traffic
                 desired += settings.WallBreakBoost;
             }
 
+            bool inCorner = IsInForkCorner(car);
+            if (inCorner)
+            {
+                desired = Math.Min(desired, car.TurnSpeed);
+            }
+
+            if (car.Maneuver.IsForced && car.Maneuver.Phase == LaneChangePhase.Merging && car.Speed < settings.MinMergeSpeed)
+            {
+                acceleration = Math.Max(acceleration, ForcedPullOutAcceleration);
+            }
+
             int branch = MapBranchOf(car);
             float next = CarFollowing.FreeSpeed(before, desired, acceleration, settings, dt);
+            if (inCorner && before > car.TurnSpeed)
+            {
+                next = Math.Min(next, Math.Max(car.TurnSpeed, before - settings.ComfortableBraking * dt));
+            }
+            int ownMask = ForkLaneMaskOf(car);
             for (int lane = 0; lane < RoadLanes.Count; lane++)
             {
-                if (!RoadLanes.Contains(car.LaneMask, lane)) continue;
+                if (!RoadLanes.Contains(ownMask, lane)) continue;
                 if (!map.TryFindAhead(lane, car.Z, branch, car.Id, out LaneSpan ahead)) continue;
                 // A merging car ignores what it is steering around, as long as it is out of the lane before it gets there.
                 if (car.Maneuver.Phase == LaneChangePhase.Merging && lane == car.Maneuver.FromLane
-                    && ahead.MinZ - car.MaxZ > car.Speed * settings.MergeSeconds * (1f - car.Maneuver.Progress) + settings.HardGap) continue;
+                    && (car.Maneuver.Progress >= 0.75f || ahead.MinZ - car.MaxZ > car.Speed * settings.MergeSeconds * (1f - car.Maneuver.Progress) + settings.HardGap)) continue;
                 // A lane that is only reserved is not driven in yet.
                 if (car.Maneuver.Phase == LaneChangePhase.Signalling && lane == car.Maneuver.ToLane) continue;
 
                 next = Math.Min(next, CarFollowing.FollowSpeed(before, desired, ahead.MinZ - car.MaxZ, ahead.Speed, acceleration, settings, dt));
             }
 
-            // The player cannot steer or brake during a scripted turn, so the gap to nearby cars must not shrink.
-            if (sharesTheTurn && playerGap < TurnPaceGap)
-            {
-                next = Math.Max(next, world.PlayerSpeed);
-            }
-
             car.Speed = next;
             car.IsBraking = before - next > BrakeLightDeceleration * dt || next < StandstillSpeed;
         }
 
+        private bool IsInForkCorner(TrafficCar car)
+        {
+            if (!world.HasFork || car.IsWaitingOnBranch) return false;
+            float dist = car.Z - world.ForkCenterZ;
+            return dist >= -settings.ForkSlowdownDistance && dist <= settings.ForkExitDistance;
+        }
+
         /// <summary>
-        /// Cars close in front of the player speed up on the fork approach (missing the fork is fatal) and right
-        /// after a turn (the player just got control back).
+        /// Cars close in front of the player speed up right after a turn (once the player gets control back).
         /// </summary>
         private bool ShouldClearTheWay(TrafficCar car)
         {
             float gap = car.MinZ - world.PlayerMaxZ;
             if (gap < 0f || gap > settings.CourtesyGap) return false;
-            if (!world.IsTurning && world.SecondsSinceTurn < settings.CourtesySecondsAfterTurn) return true;
-
-            return world.HasFork && !world.IsTurning && world.PlayerZ > world.ForkCenterZ - settings.CourtesyDistance;
+            return !world.IsTurning && world.SecondsSinceTurn < settings.CourtesySecondsAfterTurn;
         }
 
         /// <summary>
@@ -552,7 +823,7 @@ namespace DoomDriver.Traffic
         {
             if (car.IsOnForkPath) return false;
 
-            int covered = car.LaneMask;
+            int covered = car.LaneMask | map.StaticLaneMask(car.MinZ - settings.WallWindow, car.MaxZ + settings.WallWindow);
             for (int i = 0; i < cars.Count; i++)
             {
                 TrafficCar other = cars[i];
@@ -597,9 +868,39 @@ namespace DoomDriver.Traffic
             return world.HasFork && car.IsOnForkPath && car.Z - world.ForkCenterZ > BranchSplitDistance ? car.Branch : 0;
         }
 
+        private float ForkLateralXAt(TrafficCar car, float z)
+        {
+            if (!car.IsOnForkPath || car.Branch == 0) return car.X;
+
+            int exitLane = NpcForkExitLane(car.ForkEntryLane, car.Branch);
+            float exitX = RoadLanes.CenterX(exitLane, settings.LaneDistance);
+            float dist = z - world.ForkCenterZ;
+            if (car.IsWaitingOnBranch || dist >= settings.ForkExitDistance) return exitX;
+
+            float entryX = RoadLanes.CenterX(car.ForkEntryLane, settings.LaneDistance);
+            if (dist <= 0f) return entryX;
+
+            float t = dist / settings.ForkExitDistance;
+            float smooth = t * t * (3f - 2f * t);
+            return Lerp(entryX, exitX, smooth);
+        }
+
+        private int ForkLaneMaskOf(TrafficCar car)
+        {
+            if (!car.IsOnForkPath || car.Branch == 0) return car.LaneMask;
+
+            int exitLane = NpcForkExitLane(car.ForkEntryLane, car.Branch);
+            float dist = car.Z - world.ForkCenterZ;
+            if (car.IsWaitingOnBranch || dist >= settings.ForkExitDistance) return RoadLanes.Bit(exitLane);
+            if (dist <= 0f) return car.LaneMask;
+
+            float x = ForkLateralXAt(car, car.Z);
+            return RoadLanes.MaskFor(x, 1.12f, settings.LaneDistance);
+        }
+
         private LaneSpan SpanOf(TrafficCar car)
         {
-            return new LaneSpan(car.LaneMask, car.MinZ, car.MaxZ, car.Speed, car.Id, LaneOccupant.Vehicle, MapBranchOf(car));
+            return new LaneSpan(ForkLaneMaskOf(car), car.MinZ, car.MaxZ, car.Speed, car.Id, LaneOccupant.Vehicle, MapBranchOf(car));
         }
 
         private void RemoveAt(int index)

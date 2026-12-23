@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using DoomDriver.Traffic;
 using UnityEngine;
 
 namespace DoomDriver.Navigation
@@ -17,7 +18,7 @@ namespace DoomDriver.Navigation
         [SerializeField, Min(6f)] private float forkExitDistancePastCenter = 26f;
 
         [Tooltip("Tangent handle length for Y-fork Cubic Bezier entry/exit smoothness.")]
-        [SerializeField, Min(0.5f)] private float forkCurveHandleLength = 2.5f;
+        [SerializeField, Min(0.5f)] private float forkCurveHandleLength = 9.3f;
 
         [Tooltip("Distance past intersection center along a 90-degree branch where the turn completes.")]
         [SerializeField, Min(6f)] private float sharpExitDistancePastCenter = 20f;
@@ -26,7 +27,21 @@ namespace DoomDriver.Navigation
         [SerializeField, Min(0.5f)] private float sharpCurveHandleLength = 2.5f;
 
         [Tooltip("Minimum effective forward speed (m/s) used to advance the turn curve if the player brakes mid-turn.")]
-        [SerializeField, Min(2f)] private float minTurnSpeed = 8f;
+        [SerializeField, Min(2f)] private float minTurnSpeed = 5f;
+
+        [Tooltip("Center-to-center distance between lanes, used to keep the player in the lane they turned from on Y-forks.")]
+        [SerializeField, Min(1f)] private float laneDistance = 3f;
+
+        [Header("Turn Traffic Assist")]
+        [SerializeField] private TrafficManager trafficManager;
+        [SerializeField, Min(1f)] private float turnAssistFollowGap = 10f;
+        [SerializeField, Min(0.5f)] private float turnAssistSafeGap = 4f;
+        [SerializeField, Min(1f)] private float turnAssistDeceleration = 12f;
+        [SerializeField, Min(1f)] private float turnAssistMaxClosingSpeed = 10f;
+
+        [Header("High-Speed Corner Feel")]
+        [SerializeField, Min(8f)] private float highSpeedCornerThreshold = 17f;
+        [SerializeField, Min(0f)] private float maxCornerShakeMagnitude = 0.04f;
 
         [Header("Atmosphere Sync")]
         [Tooltip("Directional light rotated with the world during turns so sun/moon disc and shadows turn seamlessly. Auto-resolved if empty.")]
@@ -48,6 +63,9 @@ namespace DoomDriver.Navigation
         /// <summary>Slowest pace of a turn, even when the player brakes.</summary>
         public float MinTurnSpeed => minTurnSpeed;
 
+        /// <summary>Lane index (0 = left, 1 = center, 2 = right) the active turn aims to exit into.</summary>
+        public int ActiveTurnTargetLane { get; private set; } = 1;
+
         /// <summary>The scripted turn begins: (intersection, isLeft). The player has no control until it completes.</summary>
         public event System.Action<RoadChunk, bool> OnTurnStarted;
 
@@ -57,6 +75,7 @@ namespace DoomDriver.Navigation
         private void Awake()
         {
             ResolveDirectionalLight();
+            if (trafficManager == null) trafficManager = FindFirstObjectByType<TrafficManager>();
         }
 
         public void ExecuteTurn(
@@ -141,7 +160,9 @@ namespace DoomDriver.Navigation
             float exitDist = isFork ? forkExitDistancePastCenter : sharpExitDistancePastCenter;
             float handleLen = isFork ? forkCurveHandleLength : sharpCurveHandleLength;
             float targetWorldAngle = isLeft ? intersectionChunk.TurnAngle : -intersectionChunk.TurnAngle;
-            TurnBezierCurve curve = TurnBezierCurve.BuildForIntersection(entryLocal, centerLocal, branchDirLocal, exitDist, handleLen);
+            float targetExitX = isFork ? TurnBezierCurve.ChooseForkExitLaneX(startCarX, isLeft, laneDistance) : 0f;
+            ActiveTurnTargetLane = Mathf.Clamp(Mathf.RoundToInt(targetExitX / laneDistance) + 1, 0, 2);
+            TurnBezierCurve curve = TurnBezierCurve.BuildForIntersection(entryLocal, centerLocal, branchDirLocal, exitDist, handleLen, targetExitX);
 
             CollectFollowers(intersectionChunk.gameObject, chunkPos0, invInitialRot);
             OnTurnStarted?.Invoke(intersectionChunk, isLeft);
@@ -153,6 +174,7 @@ namespace DoomDriver.Navigation
             {
                 if (intersectionChunk == null)
                 {
+                    ActiveTurnTargetLane = 1;
                     VehicleMovement.Instance?.EndTurnManeuver();
                     RestoreFollowers();
                     yield break;
@@ -165,13 +187,38 @@ namespace DoomDriver.Navigation
                 }
 
                 float dt = Time.deltaTime;
+                if (isFork && trafficManager != null && WorldSpeedController.Instance != null
+                    && trafficManager.TryGetLeadCarInTurn(out float leadGap, out float leadSpeed)
+                    && TrafficSimulation.ComputeTurnAssist(
+                        WorldSpeedController.Instance.CurrentSpeed,
+                        leadGap,
+                        leadSpeed,
+                        turnAssistFollowGap,
+                        turnAssistSafeGap,
+                        turnAssistDeceleration,
+                        turnAssistMaxClosingSpeed,
+                        out float assistTarget,
+                        out float assistDecel))
+                {
+                    WorldSpeedController.Instance.MatchTurnLeadSpeed(assistTarget, assistDecel, dt);
+                }
+
                 float speed = WorldSpeedController.Instance != null
                     ? Mathf.Max(minTurnSpeed, WorldSpeedController.Instance.CurrentSpeed)
                     : minTurnSpeed;
                 distanceTraveled = Mathf.Min(curve.ArcLength, distanceTraveled + speed * dt);
 
                 float t = Mathf.Clamp01(distanceTraveled / curve.ArcLength);
-                float carWorldX = Mathf.Lerp(startCarX, 0f, Mathf.SmoothStep(0f, 1f, t));
+                if (isFork && speed > highSpeedCornerThreshold && CameraShake.Instance != null)
+                {
+                    float apexWeight = Mathf.Sin(Mathf.Pow(t, 0.75f) * Mathf.PI);
+                    float over = Mathf.Clamp01((speed - highSpeedCornerThreshold) / 11f);
+                    if (apexWeight > 0.2f)
+                    {
+                        CameraShake.Instance.ShakeIfStronger(0.08f, maxCornerShakeMagnitude * over * apexWeight);
+                    }
+                }
+                float carWorldX = Mathf.Lerp(startCarX, targetExitX, Mathf.SmoothStep(0f, 1f, t));
                 float currentAngle = TurnBezierCurve.EvaluateMonotonicWorldAlignmentAngle(t, targetWorldAngle);
                 float deltaAngle = currentAngle - previousAngle;
                 previousAngle = currentAngle;
@@ -184,10 +231,9 @@ namespace DoomDriver.Navigation
             }
 
             float remainingLightAngle = targetWorldAngle - previousAngle;
-            ApplyCurvePose(intersectionChunk, chunkPos0.y, initialRot, curve, 1f, 0f, targetWorldAngle);
+            ApplyCurvePose(intersectionChunk, chunkPos0.y, initialRot, curve, 1f, targetExitX, targetWorldAngle);
+            VehicleMovement.Instance?.UpdateExternalTurnManeuver(targetExitX, 1f, isLeft, isFork);
             RotateDirectionalLight(remainingLightAngle);
-
-            VehicleMovement.Instance?.EndTurnManeuver();
 
             if (worldMover != null && intersectionChunk != null)
             {
@@ -200,7 +246,10 @@ namespace DoomDriver.Navigation
                 EnvironmentSpawner.Instance.ResumeGenerationAfterTurn(intersectionChunk, direction);
             }
 
+            // Place traffic cars on their final road poses before re-enabling collisions.
             if (intersectionChunk != null) OnTurnCompleted?.Invoke(intersectionChunk, isLeft);
+            VehicleMovement.Instance?.EndTurnManeuver(targetExitX);
+            ActiveTurnTargetLane = 1;
         }
 
         private void CollectFollowers(GameObject intersectionObj, Vector3 chunkPos0, Quaternion invInitialRot)
