@@ -11,6 +11,16 @@ namespace DoomDriver.Traffic
         /// </summary>
         public static int PickClosedLane(int availableMask, float roll) => RoadLanes.Pick(availableMask & OuterLanes, roll);
 
+        /// <summary>
+        /// Picks the left or right lane to close, or -1 if either outer lane is already blocked
+        /// (preventing roadwork funnels opposite a stopped car or another barricade).
+        /// </summary>
+        public static int PickClosedLane(int availableMask, int blockedMask, float roll)
+        {
+            if ((blockedMask & OuterLanes) != 0) return -1;
+            return PickClosedLane(availableMask, roll);
+        }
+
         /// <summary>True when the site ends far enough before a fork center and the finish line (pass +Infinity when absent).</summary>
         public static bool IsSiteAllowed(float siteEndZ, float forkCenterZ, float forkClearance, float finishZ, float finishClearance)
         {

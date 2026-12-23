@@ -79,8 +79,8 @@ public class VehicleCollisionHandler : MonoBehaviour
         {
             type = data.obstacleType;
 
-            // The player cannot steer during a scripted turn, so traffic must not punish it.
-            if (type == ObstacleType.Car && movement != null && movement.IsTurnManeuverActive) return;
+            // The player cannot steer during a scripted turn (or the brief exit hand-off), so traffic collisions stay disabled here.
+            if (type == ObstacleType.Car && movement != null && (movement.IsTurnManeuverActive || movement.IsInPostTurnGrace)) return;
 
             // One roadwork site is one crash, however many cones and barriers fly away.
             if (type == ObstacleType.Barricade && data.SpawnGroupId != NoGroup && data.SpawnGroupId == lastHitGroupId)

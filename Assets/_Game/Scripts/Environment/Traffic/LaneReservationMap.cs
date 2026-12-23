@@ -132,6 +132,25 @@ namespace DoomDriver.Traffic
             return taken;
         }
 
+        /// <summary>
+        /// Lanes blocked by static obstacles or stuck/stopped vehicles inside the Z range.
+        /// Ignores the player and normally moving traffic.
+        /// </summary>
+        public int BlockedLaneMask(float minZ, float maxZ, float stuckSpeed)
+        {
+            int taken = 0;
+            for (int i = 0; i < spans.Count; i++)
+            {
+                LaneSpan span = spans[i];
+                if (span.Occupant == LaneOccupant.Player || span.MaxZ < minZ || span.MinZ > maxZ) continue;
+                if (span.Occupant == LaneOccupant.Static || span.Speed <= stuckSpeed)
+                {
+                    taken |= span.LaneMask;
+                }
+            }
+            return taken;
+        }
+
         private static bool Matches(in LaneSpan span, int lane, int branch, int ignoreOwner)
         {
             return RoadLanes.Contains(span.LaneMask, lane) && Conflicts(span, branch, ignoreOwner);

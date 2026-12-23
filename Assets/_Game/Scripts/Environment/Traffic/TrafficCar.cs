@@ -15,6 +15,8 @@ namespace DoomDriver.Traffic
         public float Z { get; internal set; }
         public float Speed { get; internal set; }
         public float CruiseSpeed { get; internal set; }
+        public TrafficVehicleClass VehicleClass { get; internal set; }
+        public float TurnSpeed { get; internal set; }
         public LaneChangeManeuver Maneuver;
         public float VoluntaryTimer { get; internal set; }
         /// <summary>Seconds left in which the car makes way for a player who flashed the high beams.</summary>
@@ -22,6 +24,8 @@ namespace DoomDriver.Traffic
 
         /// <summary>Fork branch this car takes: -1 left, +1 right, 0 undecided / no fork.</summary>
         public int Branch { get; internal set; }
+        /// <summary>Lane the car entered the fork from (used to evaluate its ForkTrafficPath until CompleteTurn).</summary>
+        public int ForkEntryLane { get; internal set; }
         /// <summary>True once the car is glued to the fork chunk and follows a ForkTrafficPath.</summary>
         public bool IsOnForkPath { get; internal set; }
         /// <summary>True for cars placed on a branch before the player commits to it.</summary>

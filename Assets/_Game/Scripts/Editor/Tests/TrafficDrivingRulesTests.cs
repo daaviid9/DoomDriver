@@ -151,6 +151,39 @@ namespace DoomDriver.Tests
             Assert.Greater(straightened.z, 60f);
         }
 
+        [TestCase(0, -1, 0)]
+        [TestCase(1, -1, 2)]
+        [TestCase(1, 1, 0)]
+        [TestCase(2, 1, 2)]
+        public void ForkPath_NpcExitToOppositeSide_IsContinuous_AndClearsTheCrashBarrier(int entryLane, int branch, int exitLane)
+        {
+            var path = new ForkTrafficPath(
+                ForkCenter,
+                branch < 0 ? LeftExit : RightExit,
+                RoadLanes.CenterX(entryLane, 3f),
+                RoadLanes.CenterX(exitLane, 3f),
+                Settings.ForkExitDistance,
+                Settings.ForkCurveHandle);
+            const float halfWidth = 1.27f, halfLength = 4.2f; // bus
+
+            path.Evaluate(-40f, out Vector3 previous, out float previousYaw);
+            for (float d = -40f + 0.1f; d < 90f; d += 0.1f)
+            {
+                path.Evaluate(d, out Vector3 position, out float yaw);
+                Assert.Less(Vector3.Distance(previous, position), 0.25f, $"jump at {d}");
+                Assert.Less(Mathf.Abs(Mathf.DeltaAngle(previousYaw, yaw)), 2.5f, $"yaw snap at {d}");
+                previous = position;
+                previousYaw = yaw;
+
+                AssertBodyClearsBarrier(position, yaw, halfWidth, halfLength, d);
+            }
+
+            path.Evaluate(80f, out Vector3 endPos, out float endYaw);
+            Assert.AreEqual(45f * branch, endYaw, 0.01f);
+            Vector3 straightened = Rotate(endPos - ForkCenter, -45f * branch);
+            Assert.AreEqual(RoadLanes.CenterX(exitLane, 3f), straightened.x, 0.01f);
+        }
+
         private static Vector3 Rotate(Vector3 v, float yaw)
         {
             float sin = Mathf.Sin(yaw * Mathf.Deg2Rad), cos = Mathf.Cos(yaw * Mathf.Deg2Rad);

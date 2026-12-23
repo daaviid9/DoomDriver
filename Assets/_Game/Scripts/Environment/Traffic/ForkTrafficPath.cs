@@ -18,6 +18,11 @@ namespace DoomDriver.Traffic
         private readonly float branchYaw;
 
         public ForkTrafficPath(Vector3 centerLocal, Vector3 branchExitLocal, float laneX, float exitDistance, float curveHandle)
+            : this(centerLocal, branchExitLocal, laneX, laneX, exitDistance, curveHandle)
+        {
+        }
+
+        public ForkTrafficPath(Vector3 centerLocal, Vector3 branchExitLocal, float entryLaneX, float exitLaneX, float exitDistance, float curveHandle)
         {
             Vector3 direction = branchExitLocal - centerLocal;
             direction.y = 0f;
@@ -25,8 +30,8 @@ namespace DoomDriver.Traffic
             branchYaw = Mathf.Atan2(branchDirection.x, branchDirection.z) * Mathf.Rad2Deg;
 
             var branchRight = new Vector3(branchDirection.z, 0f, -branchDirection.x);
-            entry = new Vector3(laneX, 0f, centerLocal.z);
-            exit = new Vector3(centerLocal.x, 0f, centerLocal.z) + branchDirection * exitDistance + branchRight * laneX;
+            entry = new Vector3(entryLaneX, 0f, centerLocal.z);
+            exit = new Vector3(centerLocal.x, 0f, centerLocal.z) + branchDirection * exitDistance + branchRight * exitLaneX;
             curve = new TurnBezierCurve(
                 entry,
                 entry + Vector3.forward * curveHandle,

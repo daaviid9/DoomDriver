@@ -42,6 +42,14 @@ public class CameraShake : MonoBehaviour
         impactRemaining = Mathf.Max(0f, duration);
     }
 
+    public void ShakeIfStronger(float duration, float magnitude)
+    {
+        float scaled = magnitude * GetPhoneMountStabilization();
+        if (impactRemaining > 0f && impactMagnitude > scaled) return;
+        impactMagnitude = scaled;
+        impactRemaining = Mathf.Max(impactRemaining, Mathf.Max(0f, duration));
+    }
+
     // Phone Mount upgrade damps the shake only while the player is looking at the phone.
     private float GetPhoneMountStabilization()
     {

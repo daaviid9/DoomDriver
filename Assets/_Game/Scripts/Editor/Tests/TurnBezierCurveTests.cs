@@ -71,6 +71,36 @@ namespace DoomDriver.Tests
             }
             Assert.That(prev, Is.EqualTo(45f).Within(0.001f));
         }
+
+        [Test]
+        public void BuildForIntersection_WithExitLateralOffset_OffsetsExitIntoSameLane()
+        {
+            var entry = new Vector3(-3f, 0f, 18.37f);
+            var center = new Vector3(0f, 0f, 18.37f);
+            var branchDir = new Vector3(-27.086f, 0f, 27.086f).normalized;
+            var branchRight = new Vector3(branchDir.z, 0f, -branchDir.x);
+
+            TurnBezierCurve curve = TurnBezierCurve.BuildForIntersection(
+                entry, center, branchDir, exitDistancePastCenter: 26f, handleLength: 2.5f, exitLateralOffset: -3f);
+
+            Vector3 expectedEnd = center + branchDir * 26f + branchRight * -3f;
+            Assert.That(Vector3.Distance(expectedEnd, curve.EvaluatePosition(1f)), Is.LessThan(0.001f));
+            Assert.That(curve.EvaluateWorldAlignmentAngle(1f), Is.EqualTo(45f).Within(0.01f));
+        }
+
+        [Test]
+        public void ChooseForkExitLaneX_AlwaysPlacesPlayerInCenterLane()
+        {
+            Assert.AreEqual(0f, TurnBezierCurve.ChooseForkExitLaneX(-3f, isLeft: true));
+            Assert.AreEqual(0f, TurnBezierCurve.ChooseForkExitLaneX(-1.6f, isLeft: true));
+            Assert.AreEqual(0f, TurnBezierCurve.ChooseForkExitLaneX(0f, isLeft: true));
+            Assert.AreEqual(0f, TurnBezierCurve.ChooseForkExitLaneX(3f, isLeft: true));
+
+            Assert.AreEqual(0f, TurnBezierCurve.ChooseForkExitLaneX(3f, isLeft: false));
+            Assert.AreEqual(0f, TurnBezierCurve.ChooseForkExitLaneX(1.8f, isLeft: false));
+            Assert.AreEqual(0f, TurnBezierCurve.ChooseForkExitLaneX(0f, isLeft: false));
+            Assert.AreEqual(0f, TurnBezierCurve.ChooseForkExitLaneX(-3f, isLeft: false));
+        }
     }
 }
 

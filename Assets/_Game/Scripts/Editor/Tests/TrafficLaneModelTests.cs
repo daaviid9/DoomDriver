@@ -112,5 +112,29 @@ namespace DoomDriver.Tests
             Assert.IsFalse(RoadworkPlanner.IsSiteAllowed(180f, 90f, 55f, none, 60f), "beyond the fork");
             Assert.IsFalse(RoadworkPlanner.IsSiteAllowed(180f, none, 55f, 200f, 60f), "at the finish");
         }
+
+        [Test]
+        public void BlockedLaneMask_IncludesStaticsAndStuckCars_NotMovingTrafficOrPlayer()
+        {
+            var map = new LaneReservationMap();
+            map.Add(Car(0, 10f, 15f, speed: 9f, id: 1));
+            map.Add(new LaneSpan(RoadLanes.Bit(1), 10f, 15f, 0f, LaneReservationMap.NoOwner, LaneOccupant.Player));
+            Assert.AreEqual(0, map.BlockedLaneMask(0f, 30f, stuckSpeed: 2f));
+
+            map.Add(Car(2, 10f, 15f, speed: 0.5f, id: 2));
+            Assert.AreEqual(0b100, map.BlockedLaneMask(0f, 30f, stuckSpeed: 2f));
+
+            map.Add(Block(0, 20f, 25f));
+            Assert.AreEqual(0b101, map.BlockedLaneMask(0f, 30f, stuckSpeed: 2f));
+        }
+
+        [Test]
+        public void PickClosedLane_RejectsFunnel_WhenOppositeOuterLaneIsBlocked()
+        {
+            Assert.AreEqual(-1, RoadworkPlanner.PickClosedLane(0b011, blockedMask: 0b100, roll: 0.5f));
+            Assert.AreEqual(-1, RoadworkPlanner.PickClosedLane(0b110, blockedMask: 0b001, roll: 0.5f));
+            Assert.AreEqual(0, RoadworkPlanner.PickClosedLane(0b011, blockedMask: 0b010, roll: 0.5f), "center blocker does not funnel outer lanes");
+            Assert.AreEqual(2, RoadworkPlanner.PickClosedLane(0b111, blockedMask: 0, roll: 0.9f));
+        }
     }
 }
