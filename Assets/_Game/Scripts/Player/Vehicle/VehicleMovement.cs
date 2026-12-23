@@ -1,4 +1,5 @@
 using UnityEngine;
+using DoomDriver.Economy;
 using DoomDriver.Player;
 
 /// <summary>
@@ -177,10 +178,15 @@ public class VehicleMovement : MonoBehaviour
         }
     }
 
+    private static float GetMetaSteeringMultiplier()
+    {
+        return UpgradeManager.Instance != null ? UpgradeManager.Instance.SteeringResponsivenessMultiplier : 1f;
+    }
+
     private void UpdateDiscreteMovement()
     {
         float targetX = (targetLane - 1) * laneDistance;
-        float newX = Mathf.Lerp(transform.position.x, targetX, Time.deltaTime * laneChangeSpeed);
+        float newX = Mathf.Lerp(transform.position.x, targetX, Time.deltaTime * laneChangeSpeed * GetMetaSteeringMultiplier());
         float movementDelta = newX - lastX;
 
         transform.position = new Vector3(newX, transform.position.y, transform.position.z);
@@ -207,12 +213,13 @@ public class VehicleMovement : MonoBehaviour
 
         float inputX = MoveInput.x;
         float speedFactor = Mathf.Clamp(forwardSpeed / referenceForwardSpeed, minSpeedFactor, maxSpeedFactor);
-        float effectiveSteerSpeed = maxSteerSpeed * speedFactor;
+        float steerMeta = GetMetaSteeringMultiplier();
+        float effectiveSteerSpeed = maxSteerSpeed * speedFactor * steerMeta;
         float targetVelocity = inputX * effectiveSteerSpeed;
 
         if (Mathf.Abs(inputX) > 0.05f)
         {
-            lateralVelocity = Mathf.MoveTowards(lateralVelocity, targetVelocity, steerAcceleration * speedFactor * Time.deltaTime);
+            lateralVelocity = Mathf.MoveTowards(lateralVelocity, targetVelocity, steerAcceleration * speedFactor * steerMeta * Time.deltaTime);
         }
         else
         {

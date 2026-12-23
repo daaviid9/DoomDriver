@@ -2,7 +2,7 @@ using NUnit.Framework;
 using DoomDriver.Economy;
 
 /// <summary>
-/// EditMode tests for the courier upgrade purchase rules (Window > General > Test Runner > EditMode).
+/// EditMode tests for the Doom Garage permanent & tiered upgrade purchase rules.
 /// </summary>
 public class UpgradeInventoryTests
 {
@@ -18,88 +18,91 @@ public class UpgradeInventoryTests
     [SetUp]
     public void SetUp()
     {
-        balance = 100f;
+        balance = 500f;
     }
 
     [Test]
-    public void TryPurchase_PermanentWithEnoughFunds_OwnsItAndDeductsPrice()
+    public void TryPurchaseTier_PermanentMetaUpgrade_AdvancesTiersUpToMax()
     {
         var inventory = new UpgradeInventory();
 
-        var result = inventory.TryPurchase(UpgradeType.BumperArmor, false, 80f, Pay);
+        Assert.AreEqual(PurchaseResult.Success, inventory.TryPurchaseTier(UpgradeType.EngineTune, 3, 45f, Pay));
+        Assert.AreEqual(1, inventory.GetTier(UpgradeType.EngineTune));
+        Assert.IsTrue(inventory.IsOwned(UpgradeType.EngineTune));
 
-        Assert.AreEqual(PurchaseResult.Success, result);
-        Assert.IsTrue(inventory.IsOwned(UpgradeType.BumperArmor));
-        Assert.AreEqual(20f, balance, 0.001f);
+        Assert.AreEqual(PurchaseResult.Success, inventory.TryPurchaseTier(UpgradeType.EngineTune, 3, 110f, Pay));
+        Assert.AreEqual(2, inventory.GetTier(UpgradeType.EngineTune));
+
+        Assert.AreEqual(PurchaseResult.Success, inventory.TryPurchaseTier(UpgradeType.EngineTune, 3, 220f, Pay));
+        Assert.AreEqual(3, inventory.GetTier(UpgradeType.EngineTune));
+        Assert.AreEqual(125f, balance, 0.001f);
+
+        // Beyond maxTier rejects without charging
+        Assert.AreEqual(PurchaseResult.AlreadyOwned, inventory.TryPurchaseTier(UpgradeType.EngineTune, 3, 220f, Pay));
+        Assert.AreEqual(125f, balance, 0.001f);
     }
 
     [Test]
     public void TryPurchase_InsufficientFunds_DoesNotOwnOrCharge()
     {
         var inventory = new UpgradeInventory();
-        balance = 10f;
+        balance = 30f;
 
-        var result = inventory.TryPurchase(UpgradeType.PhoneMount, false, 40f, Pay);
+        var result = inventory.TryPurchaseTier(UpgradeType.ReinforcedChassis, 3, 50f, Pay);
 
         Assert.AreEqual(PurchaseResult.InsufficientFunds, result);
-        Assert.IsFalse(inventory.IsOwned(UpgradeType.PhoneMount));
-        Assert.AreEqual(10f, balance, 0.001f);
+        Assert.IsFalse(inventory.IsOwned(UpgradeType.ReinforcedChassis));
+        Assert.AreEqual(0, inventory.GetTier(UpgradeType.ReinforcedChassis));
+        Assert.AreEqual(30f, balance, 0.001f);
     }
 
     [Test]
-    public void TryPurchase_PermanentAlreadyOwned_RejectsWithoutCharging()
+    public void TryPurchase_CosmeticAlreadyOwned_RejectsWithoutCharging()
     {
         var inventory = new UpgradeInventory();
-        inventory.TryPurchase(UpgradeType.CoconutFreshener, false, 10f, Pay);
+        inventory.TryPurchase(UpgradeType.CoconutFreshener, 10f, Pay);
 
-        var result = inventory.TryPurchase(UpgradeType.CoconutFreshener, false, 10f, Pay);
+        var result = inventory.TryPurchase(UpgradeType.CoconutFreshener, 10f, Pay);
 
         Assert.AreEqual(PurchaseResult.AlreadyOwned, result);
-        Assert.AreEqual(90f, balance, 0.001f);
+        Assert.AreEqual(490f, balance, 0.001f);
     }
 
     [Test]
-    public void TryPurchase_Consumable_StacksCharges()
+    public void TryPurchase_NullPaymentNegativePriceOrZeroMaxTier_IsInvalid()
     {
         var inventory = new UpgradeInventory();
 
-        inventory.TryPurchase(UpgradeType.EnergyShot, true, 15f, Pay);
-        inventory.TryPurchase(UpgradeType.EnergyShot, true, 15f, Pay);
-
-        Assert.AreEqual(2, inventory.GetCharges(UpgradeType.EnergyShot));
-        Assert.AreEqual(70f, balance, 0.001f);
+        Assert.AreEqual(PurchaseResult.InvalidItem, inventory.TryPurchaseTier(UpgradeType.SportSuspension, 3, 40f, null));
+        Assert.AreEqual(PurchaseResult.InvalidItem, inventory.TryPurchaseTier(UpgradeType.SportSuspension, 3, -1f, Pay));
+        Assert.AreEqual(PurchaseResult.InvalidItem, inventory.TryPurchaseTier(UpgradeType.SportSuspension, 0, 40f, Pay));
+        Assert.AreEqual(500f, balance, 0.001f);
     }
 
     [Test]
-    public void TryConsumeCharge_UsesOneChargeAndFailsWhenEmpty()
+    public void RestoreTier_SetsTierAndClampsNegativeToZero()
     {
         var inventory = new UpgradeInventory();
-        inventory.TryPurchase(UpgradeType.EnergyShot, true, 15f, Pay);
 
-        Assert.IsTrue(inventory.TryConsumeCharge(UpgradeType.EnergyShot));
-        Assert.IsFalse(inventory.IsOwned(UpgradeType.EnergyShot));
-        Assert.IsFalse(inventory.TryConsumeCharge(UpgradeType.EnergyShot));
+        inventory.RestoreTier(UpgradeType.FocusTraining, 2);
+        inventory.RestoreTier(UpgradeType.EngineTune, -3);
+
+        Assert.AreEqual(2, inventory.GetTier(UpgradeType.FocusTraining));
+        Assert.IsTrue(inventory.HasPermanent(UpgradeType.FocusTraining));
+        Assert.AreEqual(0, inventory.GetTier(UpgradeType.EngineTune));
+        Assert.IsFalse(inventory.IsOwned(UpgradeType.EngineTune));
     }
 
     [Test]
-    public void TryPurchase_NullPaymentOrNegativePrice_IsInvalid()
+    public void Clear_RemovesAllOwnedUpgradesAndTiers()
     {
         var inventory = new UpgradeInventory();
+        inventory.TryPurchaseTier(UpgradeType.EngineTune, 3, 45f, Pay);
+        inventory.TryPurchase(UpgradeType.RacingStripes, 25f, Pay);
 
-        Assert.AreEqual(PurchaseResult.InvalidItem, inventory.TryPurchase(UpgradeType.PhoneMount, false, 40f, null));
-        Assert.AreEqual(PurchaseResult.InvalidItem, inventory.TryPurchase(UpgradeType.PhoneMount, false, -1f, Pay));
-        Assert.AreEqual(100f, balance, 0.001f);
-    }
+        inventory.Clear();
 
-    [Test]
-    public void Restore_SetsOwnershipAndClampsNegativeCharges()
-    {
-        var inventory = new UpgradeInventory();
-
-        inventory.Restore(UpgradeType.PhoneMount, true, 0);
-        inventory.Restore(UpgradeType.EnergyShot, false, -3);
-
-        Assert.IsTrue(inventory.HasPermanent(UpgradeType.PhoneMount));
-        Assert.AreEqual(0, inventory.GetCharges(UpgradeType.EnergyShot));
+        Assert.AreEqual(0, inventory.GetTier(UpgradeType.EngineTune));
+        Assert.IsFalse(inventory.IsOwned(UpgradeType.RacingStripes));
     }
 }

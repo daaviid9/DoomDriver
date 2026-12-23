@@ -179,8 +179,8 @@ namespace DoomDriver.Economy
             float rawBase = (profile.BasePayoutFixed + (safeDist / 100f) * profile.BasePayoutPer100m) * safeJitter;
             float rawTip = (profile.MaxTipFixed + (safeDist / 100f) * profile.MaxTipPer100m) * safeJitter;
 
-            basePayout = Mathf.Max(1f, Mathf.Round(rawBase));
-            maxTip = Mathf.Max(1f, Mathf.Round(rawTip));
+            basePayout = Mathf.Max(1f, (float)Math.Round(rawBase, MidpointRounding.AwayFromZero));
+            maxTip = Mathf.Max(1f, (float)Math.Round(rawTip, MidpointRounding.AwayFromZero));
         }
 
         /// <summary>
