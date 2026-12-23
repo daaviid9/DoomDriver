@@ -38,22 +38,22 @@ namespace DoomDriver.Economy
         }
 
         [Header("Default Expenses Template")]
-        [Tooltip("Weekly studio apartment rent (mandatory)")]
-        [SerializeField] private float rentCost = 40f;
+        [Tooltip("Weekly studio apartment rent (mandatory, first due on Day 7)")]
+        [SerializeField] private float rentCost = 75f;
 
         [Tooltip("Daily illegal sidewalk parking ticket")]
-        [SerializeField] private float parkingFineCost = 25f;
-
-        [Tooltip("Weekly energy drink subscription (triple caffeine)")]
-        [SerializeField] private float energyDrinksCost = 10f;
+        [SerializeField] private float parkingFineCost = 13f;
 
         [Tooltip("Daily clunker car payment / loan interest")]
-        [SerializeField] private float carLoanCost = 15f;
+        [SerializeField] private float carLoanCost = 12f;
+
+        [Tooltip("Extra daily living / fuel / insurance cost added per day after Day 1")]
+        [SerializeField] private float dailyCostRamp = 7f;
 
         [Tooltip("Late payment fee added when an unpaid bill rolls over and stacks with a new charge")]
         [SerializeField] private float latePaymentFee = 5f;
 
-        [Tooltip("How many days between weekly bills (Rent & Energy Drink Subscription)")]
+        [Tooltip("How many days between weekly bills (Rent due on Day 7, 14, 21...)")]
         [SerializeField] private int weeklyIntervalDays = 7;
 
         [Header("State")]
@@ -61,6 +61,8 @@ namespace DoomDriver.Economy
         [SerializeField] private int lastGeneratedDay = 0;
 
         public IReadOnlyList<BillItem> ActiveBills => activeBills;
+        public float RentCost => rentCost;
+        public int WeeklyIntervalDays => weeklyIntervalDays;
 
         public float TotalUnpaidDebt
         {
@@ -148,6 +150,14 @@ namespace DoomDriver.Economy
             ShiftManager.OnShiftCompleted -= HandleShiftCompleted;
         }
 
+        private void OnDestroy()
+        {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+        }
+
         private void Start()
         {
             int currentDay = ShiftManager.Instance != null ? ShiftManager.Instance.CurrentDay : 1;
@@ -169,16 +179,53 @@ namespace DoomDriver.Economy
 
         private void HandleShiftCompleted()
         {
-            // At the end of the shift, check for accumulated debt and trigger warnings if unpaid
+            // Bills auto-settle during ShiftManager.EndShift() (DoomBank app is hidden).
             if (TotalUnpaidDebt > 0f)
             {
-                string warning = $"End of Day Warning: You have \u20AC{TotalUnpaidDebt:F2} in unpaid bills and debt!";
-                Debug.LogWarning($"<color=#EF4444>[BillsManager]</color> âš ï¸  {warning}");
-                OnRentWarningTriggered?.Invoke(warning);
+                Debug.Log($"<color=#38BDF8>[BillsManager]</color> Quota reached. Tonight's pending bills (€{TotalUnpaidDebt:F2}) will auto-deduct at End of Shift.");
             }
         }
 
         /// <summary>
+        /// Pure schedule helper: true when weekly rent is due on the given day (Day 7, 14, 21...).
+        /// </summary>
+        public static bool IsRentDueOnDay(int day, int intervalDays)
+        {
+            int safeDay = Mathf.Max(1, day);
+            if (intervalDays <= 1) return true;
+            return safeDay >= intervalDays && safeDay % intervalDays == 0;
+        }
+
+        /// <summary>
+        /// Pure schedule helper: days remaining until the next rent day (0 if rent is due today).
+        /// </summary>
+        public static int CalculateDaysUntilNextRent(int day, int intervalDays)
+        {
+            int safeDay = Mathf.Max(1, day);
+            if (intervalDays <= 1) return 0;
+            int rem = safeDay % intervalDays;
+            return rem == 0 ? 0 : intervalDays - rem;
+        }
+
+        /// <summary>
+        /// Pure schedule helper: calculates the raw total bills generated for a specific working day.
+        /// </summary>
+        public static float CalculateBillsForDay(int day, float loanCost, float parkingCost, float rampPerDay, float rent, int intervalDays)
+        {
+            int safeDay = Mathf.Max(1, day);
+            float ramp = Mathf.Max(0f, (safeDay - 1) * rampPerDay);
+            float total = Mathf.Max(0f, loanCost) + Mathf.Max(0f, parkingCost) + ramp;
+            if (IsRentDueOnDay(safeDay, intervalDays))
+            {
+                total += Mathf.Max(0f, rent);
+            }
+            return total;
+        }
+
+        public int GetDaysUntilNextRent(int day) => CalculateDaysUntilNextRent(day, weeklyIntervalDays);
+        public bool IsRentDueToday(int day) => IsRentDueOnDay(day, weeklyIntervalDays);
+        public float CalculateTotalForDay(int day) => CalculateBillsForDay(day, carLoanCost, parkingFineCost, dailyCostRamp, rentCost, weeklyIntervalDays);
+
         /// <summary>
         /// Generates the daily and weekly expenses for the specified working day.
         /// Already-paid bills from previous days are cleared, and unpaid bills stack
@@ -196,15 +243,12 @@ namespace DoomDriver.Economy
             // Clear previously paid bills so only active/unpaid items remain
             activeBills.RemoveAll(b => b.IsPaid);
 
-            bool isWeeklyDue = weeklyIntervalDays <= 1 || (day - 1) % weeklyIntervalDays == 0;
+            bool isWeeklyDue = IsRentDueOnDay(day, weeklyIntervalDays);
 
             if (isWeeklyDue)
             {
                 AddOrStackBill($"rent_d{day}", "Studio Apartment Rent", rentCost,
                     "Cardboard walls, radiator screams in D minor. Weekly rent due.", BillCategory.Rent, day, isMandatory: true);
-
-                AddOrStackBill($"drinks_d{day}", "Energy Drink Subscription", energyDrinksCost,
-                    "Weekly 6-pack of 'HyperCardiac Blast'. Essential courier fuel.", BillCategory.Subscription, day);
             }
 
             AddOrStackBill($"parking_d{day}", "Sidewalk Parking Fine", parkingFineCost,
@@ -213,11 +257,41 @@ namespace DoomDriver.Economy
             AddOrStackBill($"loan_d{day}", "Clunker Car Loan Interest", carLoanCost,
                 "1998 Shitbox interest payment to Uncle Vlad. Don't be late.", BillCategory.Loan, day);
 
+            float rampCost = Mathf.Max(0f, (Mathf.Max(1, day) - 1) * dailyCostRamp);
+            if (rampCost > 0f)
+            {
+                AddOrStackBill($"living_d{day}", "Fuel & Living Upkeep", rampCost,
+                    $"Daily city fuel, insurance and rising street costs (Day {day}).", BillCategory.Utility, day);
+            }
+
             SaveBills();
 
-            Debug.Log($"<color=#38BDF8>[BillsManager]</color> Processed bills for Day {day} (Weekly due: {isWeeklyDue}). Total pending debt: \u20AC{TotalUnpaidDebt:F2}");
+            Debug.Log($"<color=#38BDF8>[BillsManager]</color> Processed bills for Day {day} (Rent due: {isWeeklyDue}). Total pending debt: \u20AC{TotalUnpaidDebt:F2}");
 
             OnBillsUpdated?.Invoke();
+        }
+
+        /// <summary>
+        /// Marks all active bills as paid after ShiftManager.EndShift() automatically deducts
+        /// the (possibly Tax Write-Off discounted) total from WalletManager.
+        /// </summary>
+        public void MarkAllBillsPaid()
+        {
+            bool changed = false;
+            for (int i = 0; i < activeBills.Count; i++)
+            {
+                if (!activeBills[i].IsPaid)
+                {
+                    activeBills[i].MarkAsPaid();
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                SaveBills();
+                OnBillsUpdated?.Invoke();
+            }
         }
 
         private void AddOrStackBill(string id, string title, float cost, string description, BillCategory category, int day, bool isMandatory = false)
