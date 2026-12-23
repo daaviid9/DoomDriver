@@ -65,11 +65,11 @@ public class NearMissRulesTests
     [Test]
     public void IsOnPath_RequiresMinimumOverlapInsideReactionWindow()
     {
-        Assert.IsTrue(NearMissRules.IsOnPath(Settings, bumperGap: 10f, forwardSpeed: Cruise, lateralGap: -0.5f));
-        Assert.IsFalse(NearMissRules.IsOnPath(Settings, bumperGap: 10f, forwardSpeed: Cruise, lateralGap: -0.1f), "graze below min overlap");
-        Assert.IsFalse(NearMissRules.IsOnPath(Settings, bumperGap: 10f, forwardSpeed: Cruise, lateralGap: 0.3f), "other lane");
-        Assert.IsFalse(NearMissRules.IsOnPath(Settings, bumperGap: 20f, forwardSpeed: Cruise, lateralGap: -0.5f), "beyond 1.2 s window");
-        Assert.IsFalse(NearMissRules.IsOnPath(Settings, bumperGap: -1f, forwardSpeed: Cruise, lateralGap: -0.5f), "already alongside");
+        Assert.IsTrue(NearMissRules.IsOnPath(Settings, bumperGap: 10f, closingSpeed: Cruise, lateralGap: -0.5f));
+        Assert.IsFalse(NearMissRules.IsOnPath(Settings, bumperGap: 10f, closingSpeed: Cruise, lateralGap: -0.1f), "graze below min overlap");
+        Assert.IsFalse(NearMissRules.IsOnPath(Settings, bumperGap: 10f, closingSpeed: Cruise, lateralGap: 0.3f), "other lane");
+        Assert.IsFalse(NearMissRules.IsOnPath(Settings, bumperGap: 20f, closingSpeed: Cruise, lateralGap: -0.5f), "beyond 1.2 s window");
+        Assert.IsFalse(NearMissRules.IsOnPath(Settings, bumperGap: -1f, closingSpeed: Cruise, lateralGap: -0.5f), "already alongside");
     }
 
     [Test]
@@ -176,6 +176,45 @@ public class NearMissRulesTests
         Assert.AreEqual(NearMissTier.Close, slow.Tier);
         Assert.AreEqual(NearMissTier.Close, fast.Tier);
         Assert.AreEqual(slow.EscapeSecondsBeforeContact, fast.EscapeSecondsBeforeContact, 0.01f);
+    }
+
+    [Test]
+    public void MovingCar_ThreatWindowUsesClosingSpeed()
+    {
+        // 12 m behind a 7 m/s car: at 12 m/s contact is 2.4 s away, at 20 m/s it is under a second.
+        Assert.IsFalse(NearMissRules.IsOnPath(Settings, bumperGap: 12f, closingSpeed: 12f - 7f, lateralGap: -1f));
+        Assert.IsTrue(NearMissRules.IsOnPath(Settings, bumperGap: 12f, closingSpeed: 20f - 7f, lateralGap: -1f));
+        Assert.IsFalse(NearMissRules.IsOnPath(Settings, bumperGap: 3f, closingSpeed: 0f, lateralGap: -1f), "not catching up");
+    }
+
+    [Test]
+    public void MovingCar_PlayerSteersAroundIt_Counts()
+    {
+        NearMissEvaluation result = SimulateMovingCar(playerMoves: true);
+        Assert.AreEqual(NearMissVerdict.Counted, result.Verdict);
+        Assert.AreEqual(NearMissTier.Close, result.Tier);
+    }
+
+    [Test]
+    public void MovingCar_ThatMergesAwayByItself_DoesNotCount()
+    {
+        Assert.AreEqual(NearMissVerdict.ObstacleYielded, SimulateMovingCar(playerMoves: false).Verdict);
+    }
+
+    /// <summary>Catching a 7 m/s car at 20 m/s; the 1 m overlap opens 0.3 s before contact.</summary>
+    private static NearMissEvaluation SimulateMovingCar(bool playerMoves)
+    {
+        const float speed = 20f, closing = 13f, dt = 1f / 60f;
+        Func<float, float> gap = SwerveAt(SwerveStartForEscapeBefore(0.3f, closing));
+        var approach = new NearMissApproach();
+        for (float time = 0f; time < 10f; time += dt)
+        {
+            float lateralGap = gap(time);
+            float playerX = playerMoves ? lateralGap : 0f;
+            NearMissEvaluation result = approach.Sample(Settings, time, StartBumperGap - closing * time, lateralGap, speed, closing, playerX);
+            if (result.IsResolved) return result;
+        }
+        throw new InvalidOperationException("Approach never resolved.");
     }
 
     [Test]

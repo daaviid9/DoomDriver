@@ -6931,6 +6931,7 @@ GameObject:
   - component: {fileID: 432921411}
   - component: {fileID: 432921410}
   - component: {fileID: 432921412}
+  - component: {fileID: 432921413}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -7392,6 +7393,9 @@ MonoBehaviour:
   carDamage: 100
   barricadeDamage: 30
   edgeDamage: 15
+  minCarDamage: 25
+  lowImpactSpeed: 5
+  highImpactSpeed: 15
   smallPenalty: 4
   highPenalty: 7
   enableSideBoundaryDamage: 0
@@ -7635,6 +7639,7 @@ MonoBehaviour:
   bodyCollider: {fileID: 432921393}
   movement: {fileID: 432921405}
   obstacleSpawner: {fileID: 1650050937}
+  trafficManager: {fileID: 1650050939}
   logEvaluations: 0
 --- !u!114 &432921412
 MonoBehaviour:
@@ -7649,6 +7654,26 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.NearMiss.NearMissXpGranter
   tracker: {fileID: 432921410}
+--- !u!114 &432921413
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 432921390}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5873e37dd9b44ccca132f596d5caa0a0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.Player.HighBeamFlasher
+  input: {fileID: 432921408}
+  headlights:
+  - {fileID: 1218605484}
+  - {fileID: 1933495027}
+  intensityMultiplier: 5
+  pulses: 2
+  pulseSeconds: 0.12
+  cooldownSeconds: 1
 --- !u!1 &481236292 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 1376905856516238, guid: 3b89a0b81c18f8548ae1e630445434b9, type: 3}
@@ -14719,6 +14744,8 @@ GameObject:
   - component: {fileID: 1650050934}
   - component: {fileID: 1650050936}
   - component: {fileID: 1650050937}
+  - component: {fileID: 1650050940}
+  - component: {fileID: 1650050939}
   m_Layer: 0
   m_Name: World
   m_TagString: Untagged
@@ -14842,28 +14869,24 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c5f018d5564758c4ba5afa82f8a2e8f1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ObstacleSpawner
-  carPrefabs:
-  - {fileID: 2908944898091809559, guid: 8d1af90125950e342999c5dbdefdd676, type: 3}
-  - {fileID: 3294435270369087206, guid: 7982fc080c354a942b3561f445489e11, type: 3}
-  - {fileID: 6721311052883881255, guid: f59b89dd3a405be4f8c5d373aa147948, type: 3}
-  - {fileID: 4304101046722780987, guid: e19078d0cac14bf47a4b41dd8b21442d, type: 3}
-  - {fileID: 7235495544061757970, guid: 3579b6a191a6262488eca857742b994d, type: 3}
-  - {fileID: 4760081433214567601, guid: d754c2ea8f00ac642b74fa7820389a10, type: 3}
-  - {fileID: 1412363122834768907, guid: c2950abe12173684f8fb76d8cd3ed1b3, type: 3}
-  - {fileID: 2102204373591914974, guid: c113180fba5d60d419f8e84af96f8306, type: 3}
-  - {fileID: 1280414521145918320, guid: c46b09b837db5d546890e409caf769e6, type: 3}
-  edgeObstacles:
+  obstaclePrefabs:
   - {fileID: 774150586620734464, guid: 31f228c1024f8da4581961e96457b4b4, type: 3}
-  - {fileID: 2692432772633423667, guid: 9af55394096b68c42b07d13f698ac0c0, type: 3}
-  - {fileID: 2369251498285015646, guid: ba36d2d797a6524448a103756e50ae5c, type: 3}
-  barricadePrefabs:
+  - {fileID: 8814848947192170015, guid: 59aaf9d2c2bd72d4b92451b9775a593d, type: 3}
+  - {fileID: 5427522932507016689, guid: 88434706d6ff5e243868b378b33cd8b1, type: 3}
   - {fileID: 1989318905738134537, guid: 23b3ee2b372b87943a6cbce286749574, type: 3}
   - {fileID: 1969914521657366805, guid: 068c53bb3cbf50444a3c727dabf5dbbc, type: 3}
-  - {fileID: 5427522932507016689, guid: 88434706d6ff5e243868b378b33cd8b1, type: 3}
-  carChance: 60
-  edgeChance: 15
-  barricadeChance: 25
-  spawnInterval: 14.5
+  - {fileID: 2692432772633423667, guid: 9af55394096b68c42b07d13f698ac0c0, type: 3}
+  - {fileID: 5280000169877883316, guid: d90aae874bef7074eac4ba2f7fa1097d, type: 3}
+  - {fileID: 2369251498285015646, guid: ba36d2d797a6524448a103756e50ae5c, type: 3}
+  trafficManager: {fileID: 1650050939}
+  roadworkSpacing: {x: 95, y: 140}
+  roadworkLength: {x: 12, y: 20}
+  markerSpacing: 3
+  trafficClearance: 45
+  forkClearance: 55
+  finishClearance: 60
+  gutterSpacing: {x: 28, y: 50}
+  gutterInnerEdge: 4.35
   spawnDistanceForward: 160
   initialSafeClearance: 65
   laneDistance: 3
@@ -14888,6 +14911,50 @@ MonoBehaviour:
   playerBrakeDeceleration: 14
   minSpeed: 5
   brakeDeceleration: 20
+--- !u!114 &1650050939
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1650050933}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 992a6733be2948ffb5ceb7eec2985fbe, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.Traffic.TrafficManager
+  config: {fileID: 11400000, guid: 999cdf472b93f40459ffd53b0b509d8f, type: 2}
+  spawner: {fileID: 1650050940}
+  obstacleSpawner: {fileID: 1650050937}
+  environment: {fileID: 1650050934}
+  turnExecutor: {fileID: 611511540}
+  playerBody: {fileID: 432921393}
+  highBeams: {fileID: 432921413}
+--- !u!114 &1650050940
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1650050933}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ebb9e8fb1d7149308ce086431de40f04, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.Traffic.TrafficSpawner
+  carPrefabs:
+  - {fileID: 2077210177770764330, guid: 8d1af90125950e342999c5dbdefdd676, type: 3}
+  - {fileID: 3898196449196928914, guid: 7982fc080c354a942b3561f445489e11, type: 3}
+  - {fileID: 6537574127075612808, guid: 342a31136960d114ca753593b2a5149b, type: 3}
+  - {fileID: 250027793082093396, guid: f59b89dd3a405be4f8c5d373aa147948, type: 3}
+  - {fileID: 3296181952459339994, guid: e19078d0cac14bf47a4b41dd8b21442d, type: 3}
+  - {fileID: 6698380789052679501, guid: 3579b6a191a6262488eca857742b994d, type: 3}
+  - {fileID: 8822953946314621351, guid: d754c2ea8f00ac642b74fa7820389a10, type: 3}
+  - {fileID: 2846833254334652458, guid: c2950abe12173684f8fb76d8cd3ed1b3, type: 3}
+  - {fileID: 6951003905653395920, guid: c113180fba5d60d419f8e84af96f8306, type: 3}
+  - {fileID: 2610367186286678410, guid: c46b09b837db5d546890e409caf769e6, type: 3}
+  spawnY: -0.5
+  prewarmPerPrefab: 2
 --- !u!1001 &1676399310
 PrefabInstance:
   m_ObjectHideFlags: 0

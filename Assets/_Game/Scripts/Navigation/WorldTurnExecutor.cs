@@ -6,7 +6,8 @@ namespace DoomDriver.Navigation
 {
     /// <summary>
     /// Executes the physical world pivot turn transition around an intersection chunk.
-    /// Rigidly pivots all active road chunks and nearby obstacles together with the intersection
+    /// Rigidly pivots all active road chunks and nearby static obstacles together with the intersection
+    /// (traffic cars follow the fork chunk on their own, see TrafficManager)
     /// and rotates the scene's directional light in lockstep so the road never tears under the car.
     /// </summary>
     public class WorldTurnExecutor : MonoBehaviour
@@ -43,6 +44,15 @@ namespace DoomDriver.Navigation
         }
 
         private readonly List<TurnFollower> followers = new List<TurnFollower>(16);
+
+        /// <summary>Slowest pace of a turn, even when the player brakes.</summary>
+        public float MinTurnSpeed => minTurnSpeed;
+
+        /// <summary>The scripted turn begins: (intersection, isLeft). The player has no control until it completes.</summary>
+        public event System.Action<RoadChunk, bool> OnTurnStarted;
+
+        /// <summary>The branch is straight ahead now: (intersection, isLeft). Not raised for an aborted turn.</summary>
+        public event System.Action<RoadChunk, bool> OnTurnCompleted;
 
         private void Awake()
         {
@@ -134,6 +144,7 @@ namespace DoomDriver.Navigation
             TurnBezierCurve curve = TurnBezierCurve.BuildForIntersection(entryLocal, centerLocal, branchDirLocal, exitDist, handleLen);
 
             CollectFollowers(intersectionChunk.gameObject, chunkPos0, invInitialRot);
+            OnTurnStarted?.Invoke(intersectionChunk, isLeft);
 
             float distanceTraveled = 0f;
             float previousAngle = 0f;
@@ -188,6 +199,8 @@ namespace DoomDriver.Navigation
             {
                 EnvironmentSpawner.Instance.ResumeGenerationAfterTurn(intersectionChunk, direction);
             }
+
+            if (intersectionChunk != null) OnTurnCompleted?.Invoke(intersectionChunk, isLeft);
         }
 
         private void CollectFollowers(GameObject intersectionObj, Vector3 chunkPos0, Quaternion invInitialRot)

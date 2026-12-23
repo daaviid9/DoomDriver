@@ -12,6 +12,8 @@ GameObject:
   - component: {fileID: 8476442004663671979}
   - component: {fileID: 5928611082187663457}
   - component: {fileID: -5405351747913939495}
+  - component: {fileID: 1021549740008551757}
+  - component: {fileID: 6429189257266773294}
   m_Layer: 0
   m_Name: Trash_Big
   m_TagString: Untagged
@@ -113,3 +115,33 @@ MeshCollider:
   m_Convex: 1
   m_CookingOptions: 30
   m_Mesh: {fileID: 490134884388429705, guid: de7835a67a1cf9049b4ef7b73ed79df1, type: 3}
+--- !u!114 &1021549740008551757
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5280000169877883316}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fda4c87948b4b0745a498e6c0937e739, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WorldMover
+--- !u!114 &6429189257266773294
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5280000169877883316}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbeb99b4dccdda646a5a8c7af1a89f15, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ObstacleData
+  obstacleType: 1
+  damageAmount: 100
+  placement: 2
+  preventConeCrusher: 0
+  engineLoop: {fileID: 0}
+  engineVolume: 0.1

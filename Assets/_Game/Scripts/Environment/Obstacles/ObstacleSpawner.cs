@@ -1,43 +1,62 @@
 using System.Collections.Generic;
+using DoomDriver.Traffic;
 using UnityEngine;
-using UnityEngine.Serialization;
 
+/// <summary>
+/// Spawns static obstacles only: roadworks that close the left or right lane, and small clutter at the curb.
+/// Moving cars belong to TrafficManager; its lane occupancy keeps roadworks off cars. The center lane always stays open.
+/// </summary>
 public class ObstacleSpawner : MonoBehaviour
 {
+    private const float PrepopulateStep = 5f;
+    private const float RetryDistance = 5f;
+
     public static ObstacleSpawner Instance { get; private set; }
 
-    [Header("Obstacles - Categories")]
-    public GameObject[] carPrefabs;
-    public GameObject[] edgeObstacles;
-    public GameObject[] barricadePrefabs;
+    [Header("Static Props")]
+    [Tooltip("Props of the active map (EnvironmentSpawner replaces them on a map switch). Their ObstacleData.Placement decides how each one is used.")]
+    [SerializeField] private GameObject[] obstaclePrefabs;
 
-    [Header("Spawn Chances (Sum ideally 100%)")]
-    [Range(0, 100)] public float carChance = 60f;
-    [Range(0, 100)] public float edgeChance = 20f;
-    [Range(0, 100)] public float barricadeChance = 20f;
+    [Tooltip("Used to keep roadworks away from moving cars. Without it, only the fork and finish rules apply.")]
+    [SerializeField] private TrafficManager trafficManager;
+
+    [Header("Roadworks (lane closures)")]
+    [Tooltip("Min / max driving distance between the starts of two sites.")]
+    [SerializeField] private Vector2 roadworkSpacing = new Vector2(95f, 140f);
+    [Tooltip("Min / max length of a site.")]
+    [SerializeField] private Vector2 roadworkLength = new Vector2(12f, 20f);
+    [SerializeField, Min(1f)] private float markerSpacing = 3f;
+    [Tooltip("No traffic car may be closer than this before a new site: it needs room to merge.")]
+    [SerializeField, Min(10f)] private float trafficClearance = 45f;
+    [SerializeField, Min(0f)] private float forkClearance = 55f;
+    [SerializeField, Min(0f)] private float finishClearance = 60f;
+
+    [Header("Curb Clutter")]
+    [Tooltip("Min / max driving distance between two props at the curb.")]
+    [SerializeField] private Vector2 gutterSpacing = new Vector2(28f, 50f);
+    [Tooltip("Distance of the prop's inner edge from the road center. Outer lanes are centered on 3; traffic reaches 4.26.")]
+    [SerializeField, Min(4.3f)] private float gutterInnerEdge = 4.35f;
 
     [Header("Spawn Settings")]
-    [Tooltip("Distance in meters between generated obstacles (frequency). Smaller number means denser traffic.")]
-    [FormerlySerializedAs("spawnDistance")]
-    public float spawnInterval = 14.5f;
-
     [Tooltip("Distance in meters ahead where obstacles appear. Increase if they seem to pop up suddenly.")]
-    [FormerlySerializedAs("spawnZ")]
-    public float spawnDistanceForward = 160f;
+    [SerializeField] private float spawnDistanceForward = 160f;
 
     [Tooltip("Safe clear road distance in meters at the start of a delivery before pre-populated obstacles begin.")]
     [SerializeField, Min(15f)] private float initialSafeClearance = 65f;
 
-    public float laneDistance = 3f;
+    [SerializeField] private float laneDistance = 3f;
 
     [Tooltip("Height (Y) at which obstacles appear. Change to negative if they float above the ground.")]
-    public float spawnYOffset = 0f;
-
-    private const float FallbackLateralHalfExtent = 1f;
+    [SerializeField] private float spawnYOffset = 0f;
 
     private readonly List<ObstacleData> activeObstacles = new List<ObstacleData>(32);
+    private readonly List<ObstacleData> gutterProps = new List<ObstacleData>(8);
+    private readonly List<ObstacleData> laneBlockers = new List<ObstacleData>(8);
+    private readonly List<ObstacleData> laneMarkers = new List<ObstacleData>(4);
+    private readonly List<ObstacleData> warningSigns = new List<ObstacleData>(4);
     private int nextSpawnGroupId = 1;
-    private float distanceTraveled;
+    private float metersToRoadwork;
+    private float metersToGutterProp;
     private bool needsInitialPrepopulate;
 
     /// <summary>Tracked live obstacles (entries may be destroyed; null-check before use).</summary>
@@ -54,6 +73,8 @@ public class ObstacleSpawner : MonoBehaviour
             Destroy(gameObject);
             return;
         }
+
+        SetObstaclePrefabs(obstaclePrefabs);
     }
 
     private void Start()
@@ -74,6 +95,34 @@ public class ObstacleSpawner : MonoBehaviour
         if (Instance == this) Instance = null;
     }
 
+    /// <summary>Replaces the props (map switch) and sorts them by their placement.</summary>
+    public void SetObstaclePrefabs(GameObject[] prefabs)
+    {
+        obstaclePrefabs = prefabs;
+        gutterProps.Clear();
+        laneBlockers.Clear();
+        laneMarkers.Clear();
+        warningSigns.Clear();
+        if (prefabs == null) return;
+
+        for (int i = 0; i < prefabs.Length; i++)
+        {
+            GameObject prefab = prefabs[i];
+            if (prefab == null) continue;
+
+            if (!prefab.TryGetComponent(out ObstacleData data) || data.Placement == ObstaclePlacement.None || !prefab.TryGetComponent(out WorldMover _))
+            {
+                Debug.LogWarning($"[ObstacleSpawner] '{prefab.name}' has no placement or WorldMover and will not spawn. Run DoomDriver > Gameplay > Traffic > Set Up Moving Traffic.", prefab);
+                continue;
+            }
+
+            if ((data.Placement & ObstaclePlacement.Gutter) != 0) gutterProps.Add(data);
+            if ((data.Placement & ObstaclePlacement.LaneBlocker) != 0) laneBlockers.Add(data);
+            if ((data.Placement & ObstaclePlacement.LaneMarker) != 0) laneMarkers.Add(data);
+            if ((data.Placement & ObstaclePlacement.WarningSign) != 0) warningSigns.Add(data);
+        }
+    }
+
     private void HandleDeliveryStarted()
     {
         needsInitialPrepopulate = true;
@@ -82,66 +131,125 @@ public class ObstacleSpawner : MonoBehaviour
     private void Update()
     {
         if (GameManager.Instance != null && GameManager.Instance.CurrentState != GameState.DeliveryActive) return;
+        if (EnvironmentSpawner.Instance != null && EnvironmentSpawner.Instance.IsWorldTurnInProgress) return;
 
         if (needsInitialPrepopulate)
         {
             needsInitialPrepopulate = false;
-            PrepopulateInitialObstacles();
+            for (float z = initialSafeClearance; z < spawnDistanceForward; z += PrepopulateStep)
+            {
+                AdvanceSpawning(PrepopulateStep, z);
+            }
         }
 
         float currentSpeed = WorldSpeedController.Instance != null ? WorldSpeedController.Instance.CurrentSpeed : 0f;
-        distanceTraveled += currentSpeed * Time.deltaTime;
+        AdvanceSpawning(currentSpeed * Time.deltaTime, spawnDistanceForward);
+    }
 
-        if (distanceTraveled >= spawnInterval)
+    /// <summary>Counts down the driven meters and spawns whatever is due at targetZ.</summary>
+    private void AdvanceSpawning(float meters, float targetZ)
+    {
+        metersToRoadwork -= meters;
+        if (metersToRoadwork <= 0f)
         {
-            if (!IsNearIntersection(spawnDistanceForward))
-            {
-                SpawnSophisticatedObstacle(spawnDistanceForward);
-            }
-            distanceTraveled = 0f;
+            metersToRoadwork = TrySpawnRoadwork(targetZ) ? Random.Range(roadworkSpacing.x, roadworkSpacing.y) : RetryDistance;
+        }
+
+        metersToGutterProp -= meters;
+        if (metersToGutterProp <= 0f)
+        {
+            metersToGutterProp = TrySpawnGutterProp(targetZ) ? Random.Range(gutterSpacing.x, gutterSpacing.y) : RetryDistance;
         }
     }
 
-    private void PrepopulateInitialObstacles()
+    private bool TrySpawnRoadwork(float startZ)
     {
-        if (spawnInterval <= 0.1f || initialSafeClearance >= spawnDistanceForward) return;
+        if (laneBlockers.Count == 0) return false;
 
-        float step = Mathf.Max(spawnInterval, 1f);
-        for (float z = initialSafeClearance; z < spawnDistanceForward; z += step)
+        float length = Random.Range(roadworkLength.x, roadworkLength.y);
+        float endZ = startZ + length;
+        if (!RoadworkPlanner.IsSiteAllowed(endZ, GetForkCenterZ(), forkClearance, GetFinishZ(), finishClearance)) return false;
+
+        int freeLanes = trafficManager != null ? trafficManager.GetFreeLaneMask(startZ - trafficClearance, endZ + 10f) : RoadLanes.AllMask;
+        int closedLane = RoadworkPlanner.PickClosedLane(freeLanes, Random.value);
+        if (closedLane < 0) return false;
+
+        PruneNullObstacles();
+        SpawnClosedLane(closedLane, startZ, length, nextSpawnGroupId++);
+        return true;
+    }
+
+    /// <summary>Sign first, a blocker at both ends, cones in between (or more blockers on maps without cones).</summary>
+    private void SpawnClosedLane(int lane, float startZ, float length, int groupId)
+    {
+        float laneX = RoadLanes.CenterX(lane, laneDistance);
+        float firstBlockerZ = startZ;
+        if (warningSigns.Count > 0)
         {
-            if (!IsNearIntersection(z))
-            {
-                SpawnSophisticatedObstacle(z);
-            }
+            Spawn(PickRandom(warningSigns), laneX, startZ, ObstacleType.Barricade, groupId);
+            firstBlockerZ += 4f;
+        }
+
+        float lastZ = startZ + length;
+        Spawn(PickRandom(laneBlockers), laneX, firstBlockerZ, ObstacleType.Barricade, groupId);
+        Spawn(PickRandom(laneBlockers), laneX, lastZ, ObstacleType.Barricade, groupId);
+
+        bool hasMarkers = laneMarkers.Count > 0;
+        float step = hasMarkers ? markerSpacing : markerSpacing * 2f;
+        float side = -1f;
+        for (float z = firstBlockerZ + step; z < lastZ - step * 0.5f; z += step)
+        {
+            // Cones alternate between the lane's edges, still inside their own lane.
+            float x = hasMarkers ? laneX + side : laneX;
+            Spawn(PickRandom(hasMarkers ? laneMarkers : laneBlockers), x, z, ObstacleType.Barricade, groupId);
+            side = -side;
         }
     }
 
-    /// <summary>
-    /// Checks whether the target world Z position falls within or near any active intersection chunk.
-    /// </summary>
-    public static bool IsNearIntersection(float targetZ, float safetyMargin = 35f)
+    private bool TrySpawnGutterProp(float targetZ)
     {
-        if (EnvironmentSpawner.Instance == null) return false;
+        if (gutterProps.Count == 0) return false;
+        // The curb bends away at a fork, and there is no road behind it.
+        if (targetZ > GetForkCenterZ() - forkClearance * 0.5f || targetZ > GetFinishZ()) return false;
 
-        var chunks = EnvironmentSpawner.Instance.ActiveChunks;
-        for (int i = 0; i < chunks.Count; i++)
-        {
-            var chunkObj = chunks[i];
-            if (chunkObj == null) continue;
+        PruneNullObstacles();
+        float side = Random.value < 0.5f ? -1f : 1f;
+        ObstacleData prop = Spawn(PickRandom(gutterProps), 0f, targetZ, ObstacleType.Edge, nextSpawnGroupId++);
 
-            if (chunkObj.TryGetComponent<RoadChunk>(out var roadChunk) && roadChunk.IsIntersection)
-            {
-                float chunkMinZ = chunkObj.transform.position.z - safetyMargin;
-                float chunkMaxZ = chunkObj.transform.position.z + roadChunk.ChunkLength + safetyMargin;
+        // Aligned by its inner edge, so every prop sticks out into the road by the same amount.
+        prop.transform.position += Vector3.right * (side * (gutterInnerEdge + prop.LateralHalfExtent));
+        return true;
+    }
 
-                if (targetZ >= chunkMinZ && targetZ <= chunkMaxZ)
-                {
-                    return true;
-                }
-            }
-        }
+    private ObstacleData Spawn(ObstacleData prefab, float x, float z, ObstacleType type, int groupId)
+    {
+        ObstacleData obstacle = Instantiate(prefab, new Vector3(x, spawnYOffset, z), Quaternion.identity);
+        obstacle.obstacleType = type;
+        // Off on the prefab: road chunks use the same props as decoration, which must not move or hurt on its own.
+        obstacle.gameObject.tag = "Obstacle";
+        if (obstacle.TryGetComponent(out WorldMover mover)) mover.enabled = true;
+        obstacle.MeasureColliders();
+        // Model pivots are not always centered; a barrier has to sit in the middle of the lane it closes.
+        obstacle.transform.position -= Vector3.right * obstacle.ColliderCenterOffset.x;
+        obstacle.BeginSpawn(groupId);
+        activeObstacles.Add(obstacle);
+        return obstacle;
+    }
 
-        return false;
+    private static ObstacleData PickRandom(List<ObstacleData> prefabs) => prefabs[Random.Range(0, prefabs.Count)];
+
+    private static float GetForkCenterZ()
+    {
+        return EnvironmentSpawner.Instance != null && EnvironmentSpawner.Instance.TryGetForkAhead(out RoadChunk fork)
+            ? fork.GetDistanceToCenter()
+            : float.PositiveInfinity;
+    }
+
+    private static float GetFinishZ()
+    {
+        if (DeliveryProgressTracker.Instance == null) return float.PositiveInfinity;
+        float carZ = VehicleMovement.Instance != null ? VehicleMovement.Instance.transform.position.z : 0f;
+        return carZ + DeliveryProgressTracker.Instance.RemainingDistance;
     }
 
     /// <summary>
@@ -171,7 +279,7 @@ public class ObstacleSpawner : MonoBehaviour
     }
 
     /// <summary>
-    /// Removes all active tracked obstacles in the scene and resets the spawn distance counter.
+    /// Removes all active tracked obstacles in the scene and restarts the spawn schedule.
     /// </summary>
     public static void ClearAllObstacles()
     {
@@ -187,133 +295,8 @@ public class ObstacleSpawner : MonoBehaviour
         }
 
         obstacles.Clear();
-        Instance.distanceTraveled = 0f;
-    }
-
-    private void SpawnSophisticatedObstacle(float targetZ)
-    {
-        PruneNullObstacles();
-
-        float roll = Random.Range(0f, 100f);
-        int groupId = nextSpawnGroupId++;
-
-        if (roll < carChance)
-        {
-            if (carPrefabs == null || carPrefabs.Length == 0) return;
-            SpawnSingle(carPrefabs, Random.Range(0, 3), ObstacleType.Car, targetZ, groupId);
-        }
-        else if (roll < carChance + edgeChance)
-        {
-            if (edgeObstacles == null || edgeObstacles.Length == 0) return;
-            int lane = Random.value > 0.5f ? 0 : 2;
-            SpawnSingle(edgeObstacles, lane, ObstacleType.Edge, targetZ, groupId);
-        }
-        else
-        {
-            if (barricadePrefabs == null || barricadePrefabs.Length == 0) return;
-
-            bool twoBarricades = Random.value < 0.4f;
-            if (twoBarricades)
-            {
-                int safeLane = Random.Range(0, 3);
-                for (int i = 0; i < 3; i++)
-                {
-                    if (i != safeLane)
-                    {
-                        SpawnSingle(barricadePrefabs, i, ObstacleType.Barricade, targetZ, groupId);
-                    }
-                }
-            }
-            else
-            {
-                SpawnSingle(barricadePrefabs, Random.Range(0, 3), ObstacleType.Barricade, targetZ, groupId);
-            }
-        }
-    }
-
-    private void SpawnSingle(GameObject[] array, int lane, ObstacleType type, float targetZ, int groupId)
-    {
-        GameObject prefabToSpawn = array[Random.Range(0, array.Length)];
-        if (prefabToSpawn == null)
-        {
-            Debug.LogWarning("[ObstacleSpawner] Warning! Missing model in obstacle array (found 'None'). Skipping spawn.");
-            return;
-        }
-
-        Vector3 spawnPos = new Vector3((lane - 1) * laneDistance, spawnYOffset, targetZ);
-        GameObject obstacle = Instantiate(prefabToSpawn, spawnPos, Quaternion.identity);
-
-        if (!obstacle.TryGetComponent<WorldMover>(out _))
-        {
-            obstacle.AddComponent<WorldMover>();
-        }
-
-        if (!obstacle.TryGetComponent<ObstacleData>(out var data))
-        {
-            data = obstacle.AddComponent<ObstacleData>();
-        }
-
-        data.obstacleType = type;
-        data.damageAmount = GetDefaultDamage(type);
-        Bounds hitBounds = MeasureHitBounds(obstacle);
-        data.SetSpawnInfo(groupId, hitBounds.extents, hitBounds.center - obstacle.transform.position);
-
-        ConfigureObstacleAudio(obstacle, data);
-
-        obstacle.tag = "Obstacle";
-        activeObstacles.Add(data);
-    }
-
-    /// <summary>
-    /// World bounds of the root hit colliders, the same ones VehicleCollisionHandler reacts to.
-    /// Measured once at spawn so per-frame systems (near-miss) never query components.
-    /// </summary>
-    private static Bounds MeasureHitBounds(GameObject obstacle)
-    {
-        Vector3 pivot = obstacle.transform.position;
-        var fallback = new Bounds(pivot, new Vector3(FallbackLateralHalfExtent * 2f, 1f, 1f));
-
-        Collider[] colliders = obstacle.GetComponents<Collider>();
-        if (colliders.Length == 0) return fallback;
-
-        Bounds bounds = colliders[0].bounds;
-        for (int i = 1; i < colliders.Length; i++)
-        {
-            bounds.Encapsulate(colliders[i].bounds);
-        }
-
-        return bounds.extents.x > 0.01f ? bounds : fallback;
-    }
-
-    private static int GetDefaultDamage(ObstacleType type)
-    {
-        return type switch
-        {
-            ObstacleType.Car => 100,
-            ObstacleType.Barricade => 50,
-            ObstacleType.Edge => 30,
-            _ => 30
-        };
-    }
-
-    private static void ConfigureObstacleAudio(GameObject obstacle, ObstacleData data)
-    {
-        if (data.engineLoop == null) return;
-
-        if (!obstacle.TryGetComponent<AudioSource>(out var source))
-        {
-            source = obstacle.AddComponent<AudioSource>();
-        }
-
-        source.clip = data.engineLoop;
-        source.loop = true;
-        source.playOnAwake = true;
-        source.spatialBlend = 1f;
-        source.rolloffMode = AudioRolloffMode.Logarithmic;
-        source.minDistance = 2f;
-        source.maxDistance = 20f;
-        source.volume = data.engineVolume;
-        source.Play();
+        Instance.metersToRoadwork = Random.Range(0f, Instance.roadworkSpacing.x);
+        Instance.metersToGutterProp = Random.Range(0f, Instance.gutterSpacing.x);
     }
 
     private void PruneNullObstacles()

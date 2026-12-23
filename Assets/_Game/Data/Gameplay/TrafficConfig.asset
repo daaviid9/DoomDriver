@@ -1,0 +1,73 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8919e727d5be822419e67734e40d335f, type: 3}
+  m_Name: TrafficConfig
+  m_EditorClassIdentifier: Assembly-CSharp::DoomDriver.Traffic.TrafficConfig
+  settings:
+    laneDistance: 3
+    smallSpeed: {x: 9, y: 11}
+    mediumSpeed: {x: 8, y: 9.5}
+    heavySpeed: {x: 6.5, y: 8}
+    metersPerCar: 22
+    spacingJitter: 0.35
+    maxCars: 12
+    spawnDistance: 160
+    initialClearDistance: 45
+    despawnBehind: 15
+    despawnAhead: 200
+    minGap: 6
+    headwaySeconds: 1.2
+    gapCloseSeconds: 2
+    hardGap: 1
+    acceleration: 2.5
+    coastDeceleration: 1.5
+    comfortableBraking: 3.5
+    maxBraking: 9
+    signalSeconds: 1.5
+    mergeSeconds: 2.2
+    mergeGap: 7
+    roadworkLookAhead: 70
+    voluntaryIntervalMin: 7
+    voluntaryIntervalMax: 16
+    minMergeSpeed: 5.5
+    maxSignalWait: 4
+    maxBodyYaw: 6
+    wallWindow: 18
+    wallBreakBoost: 3
+    flashRange: 40
+    yieldSeconds: 6
+    yieldSignalSeconds: 0.6
+    yieldMergeGap: 3
+    yieldMaxSpeed: 16
+    playerMergeGap: 15
+    playerMergeSeconds: 2.5
+    playerSideClearance: 10
+    forkDecisionDistance: 70
+    forkPathDistance: 50
+    forkLaneChangeCutoff: 90
+    forkSpawnMargin: 75
+    courtesyGap: 25
+    courtesyDistance: 60
+    courtesyAcceleration: 5
+    courtesySecondsAfterTurn: 4
+    forkExitDistance: 26
+    forkCurveHandle: 9.3
+    turnClearGap: 14
+    turnClearBoost: 6
+    turnClearAcceleration: 10
+    carsPerBranch: 3
+    branchSeedTriggerDistance: 110
+    branchFirstCarDistance: 75
+    branchCarSpacing: 30
+    branchHoldSpeed: 1.5
+    branchRoadLength: 165
+    finishNoLaneChange: 40

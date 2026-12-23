@@ -8,11 +8,12 @@ Until now the player was only ever punished (damage, missed-turn fines). Near-mi
 
 | # | Rule | Why |
 |---|---|---|
-| 1 | **On your path:** inside the reaction window (`speed × 1.2 s` to bumper contact), your straight-ahead path overlapped the obstacle's hitbox by **at least 0.5 m**. | Traffic in another lane, or a mere graze, is never a threat. |
+| 1 | **On your path:** inside the reaction window (`closing speed × 1.2 s` to bumper contact; closing speed = your speed minus the obstacle's), your straight-ahead path overlapped the obstacle's hitbox by **at least 0.5 m**. | Traffic in another lane, or a mere graze, is never a threat. |
 | 2 | **Clean escape:** you fully left the path (no overlap at all) and were not overlapping at bumper contact. Coming back onto the path cancels the escape, and only the last one counts. | Any overlap at contact is a crash, not a near-miss. |
 | 3 | **Late:** you left the path at most **0.25 s** before contact (**CLOSE**, ×1) or at most **0.12 s** before (**RAZOR**, ×2). | Getting out of the way earlier is just normal driving. |
-| 4 | **Speed:** at least 10 m/s at contact (cruise is 12 m/s). | Crawling past obstacles, or braking hard to avoid them, does not count. |
+| 4 | **Speed:** your own speed is at least 10 m/s at contact (cruise is 12 m/s). | Crawling past obstacles, or braking hard to avoid them, does not count. |
 | 5 | **No scripted turns:** nothing counts during `VehicleMovement.IsTurnManeuverActive`. Edge obstacles (curbs) never count. | Only the player's own steering is rewarded. |
+| 5b | **You dodged, not the car:** your own sideways movement opened at least half of the overlap. | A traffic car that merges out of your lane by itself is not your skill. |
 | 6 | **Once per obstacle and per spawn group:** a barricade wall counts as one dodge. | No double payouts. |
 | 7 | **A collision breaks the streak.** An obstacle you hit is destroyed and never judged. | Clean driving is part of the reward. |
 | 8 | **Cap:** at most 20% of the order's base payout per delivery. Near-misses past the cap still show a "MAX BONUS" popup. | Keeps the balance intact. |
@@ -28,15 +29,15 @@ All numbers are tunable in **`Assets/_Game/Data/Gameplay/NearMissConfig.asset`**
 
 | Component | Responsibility |
 |---|---|
-| `NearMissRules` + `NearMissApproach` (pure C#) | Path overlap, bumper gap, frame interpolation and a per-obstacle state machine that returns a tier plus a verdict (`Counted`, `NeverOnPath`, `Collision`, `EscapedTooEarly`, `TooSlow`). |
+| `NearMissRules` + `NearMissApproach` (pure C#) | Path overlap, bumper gap, frame interpolation and a per-obstacle state machine that returns a tier plus a verdict (`Counted`, `NeverOnPath`, `Collision`, `EscapedTooEarly`, `TooSlow`, `ObstacleYielded`). |
 | `NearMissScoreKeeper` (pure C#) | Streak, timeout, tier multiplier and per-delivery cap (`decimal` money). |
 | `NearMissConfig` (ScriptableObject) | All tunables. |
-| `NearMissDetector` (player car) | Each frame, walks `ObstacleSpawner.ActiveObstacles`, marks threats and evaluates passes. Fires `OnNearMissDetected`. Adds no colliders and does no per-frame `GetComponent`. |
+| `NearMissDetector` (player car) | Each frame, walks `ObstacleSpawner.ActiveObstacles` and `TrafficManager.ActiveHazards`, marks threats and evaluates passes. Fires `OnNearMissDetected`. Adds no colliders and does no per-frame `GetComponent`. |
 | `NearMissTracker` (player car) | Runs the ScoreKeeper. Resets on `OnDeliveryStarted` and breaks the streak on `VehicleCollisionHandler.OnObstacleHit`. Fires `OnNearMiss(award, type)`. |
 | `NearMissPopupUI` (HUD canvas) | Tier-colored "+€0.50 CLOSE CALL! x3" popup and a light `CameraShake`. |
 | `DeliveryRewardCalculator` → `DeliveryResult.NearMissBonus/NearMissCount` | Adds the bonus to `NetEarnings`. `DeliverySummaryUI` shows the optional `NearMissRow`. |
 
-`ObstacleSpawner` now stamps every spawn with `ObstacleData.SpawnGroupId` and `LateralHalfExtent` (the half-width of the root hit collider), measured once at spawn.
+Every spawn (static props and pooled traffic cars) gets a unique `ObstacleData.SpawnId` and a `SpawnGroupId`; the hitbox size is measured once. Approaches are tracked by `SpawnId`, so a recycled car starts fresh.
 
 Tests (EditMode): `NearMissRulesTests`, `NearMissScoreKeeperTests`, `DeliveryResultNearMissTests`.
 

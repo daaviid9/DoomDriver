@@ -33,7 +33,7 @@ public class EnvironmentSpawner : MonoBehaviour
     [Tooltip("Index of the currently active map in availableMaps.")]
     [SerializeField] private int activeMapIndex = 0;
 
-    [Tooltip("If enabled, switching maps also updates ObstacleSpawner's edge and barricade prefabs with the map's Obstacles folder.")]
+    [Tooltip("If enabled, switching maps also gives ObstacleSpawner the props of the map's Obstacles folder.")]
     [SerializeField] private bool overrideObstacleSpawner = true;
 
     [Header("World Ground (Auto-Switched by Map)")]
@@ -247,8 +247,7 @@ public class EnvironmentSpawner : MonoBehaviour
         if (updateObstacles && overrideObstacleSpawner && ObstacleSpawner.Instance != null &&
             map.obstaclePrefabs != null && map.obstaclePrefabs.Length > 0)
         {
-            ObstacleSpawner.Instance.edgeObstacles = map.obstaclePrefabs;
-            ObstacleSpawner.Instance.barricadePrefabs = map.obstaclePrefabs;
+            ObstacleSpawner.Instance.SetObstaclePrefabs(map.obstaclePrefabs);
         }
 
         UpdateWorldGroundMaterial(map.mapName);
@@ -431,7 +430,13 @@ public class EnvironmentSpawner : MonoBehaviour
         }
     }
 
-    public bool HasActiveForkAhead()
+    public bool HasActiveForkAhead() => TryGetForkAhead(out _);
+
+    /// <summary>
+    /// Finds the fork the player has not passed yet. The road ends there until the turn is made, so nothing may
+    /// spawn beyond it. Not meant to be called every frame.
+    /// </summary>
+    public bool TryGetForkAhead(out RoadChunk fork)
     {
         for (int i = 0; i < activeChunks.Count; i++)
         {
@@ -439,10 +444,13 @@ public class EnvironmentSpawner : MonoBehaviour
             {
                 if (rc.IsFork && rc.transform.position.z + rc.IntersectionCenterZ > -5f)
                 {
+                    fork = rc;
                     return true;
                 }
             }
         }
+
+        fork = null;
         return false;
     }
 

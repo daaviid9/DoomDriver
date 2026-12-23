@@ -20,7 +20,7 @@
    * Dashboard GPS (`DashboardNavigationSource` / `DashboardNavigationUI`) guides the player through upcoming turns and Y-forks.
    * **Near-Miss Rewards:** Dodging a real threat with a tight gap at speed (`NearMissDetector` → `NearMissTracker`) pays a capped euro bonus on successful delivery. See `Docs/Sprints/Near_Miss_Rewards.md`.
    * **FOMO Distraction:** `FomoMeter` drains continuously. Holding `Space` raises the phone (`HandController`), plays reels (`ReelsManager`), and refills FOMO at the cost of road visibility.
-   * **Navigation & Traffic:** Missing a turn triggers *Recalculating* (`RouteController` + `RoutePlanQueue`), extending the route and applying financial penalties. Colliding with traffic/barricades (`ObstacleSpawner`, `VehicleHealth`) reduces car HP and final reward.
+   * **Navigation & Traffic:** Missing a turn triggers *Recalculating* (`RouteController` + `RoutePlanQueue`), extending the route and applying financial penalties. Traffic cars drive in the player's direction, change lanes with blinkers, split at Y-forks (`TrafficManager`) and make way when the player flashes the high beams (`F`, `HighBeamFlasher`); roadworks and curb clutter are static (`ObstacleSpawner`). Colliding with any of them (`VehicleCollisionHandler`, `VehicleHealth`) reduces car HP and final reward.
 3. **Evaluation (`DeliveryCompleted` / `DeliveryFailed` / `DaySummary`):**
    * `DeliveryProgressTracker` signals completion (`OnTargetDistanceReached`); `DeliveryRewardCalculator` computes base fee, tips, overtime bonuses, and damage/missed-turn deductions.
    * Failures (`VehicleCrash` or `TimeExpired`) are processed by `DeliveryPenaltyManager` and displayed by `DeliveryFailurePanelUI` subclasses (`DeliveryFailedUI`, `DeliveryExpiredUI`).
@@ -41,7 +41,7 @@ Assets/_Game/
 ├── Audio/                 # SFX for engine, collisions, GPS beeps, UI
 ├── Data/
 │   ├── Input/             # InputSystem_Actions (.inputactions and generated C# class)
-│   ├── Gameplay/          # NearMissConfig.asset (near-miss detection & reward tunables)
+│   ├── Gameplay/          # NearMissConfig.asset (near-miss detection & reward tunables), TrafficConfig.asset (traffic density, speeds, lane changes, forks)
 │   ├── Orders/            # ScriptableObjects or order definitions
 │   └── Tutorial/          # TutorialStepsConfig.asset (ScriptableObject)
 ├── Materials/             # Interior, screen, road, obstacle, windshield glass materials
@@ -65,10 +65,10 @@ Assets/_Game/
 │   ├── Core/              # State/ (GameManager, GameState, PauseController, GameDebugHotkeys), Shift/ (ShiftManager, DailyShiftBriefing, DispatcherMessageGenerator, DeliveryProgressTracker), Tutorial/ (TutorialManager, TutorialStepsConfig), World/ (WorldMover, WorldSpeedController, CameraShake)
 │   ├── Economy/           # WalletManager, Orders/ (DeliveryOrder, OrderDifficultyProfile, OrderManager), Rewards/ (DeliveryResult, DeliveryFailureResult, DeliveryRewardCalculator, DeliveryPenaltyManager), Upgrades/ (CourierUpgradeItem, UpgradeType, UpgradeInventory, UpgradeManager)
 │   ├── Editor/            # Editor setup tools & Tests/ (EditMode unit tests)
-│   ├── Environment/       # Road/ (EnvironmentSpawner, RoadChunk, RoutePlanQueue, DeliveryFinishLineSpawner, ScrollTexture), Obstacles/ (ObstacleData, ObstacleSpawner, ForkCrashBarrier), Weather/ (WeatherManager, WeatherPreset, AtmosphereWeatherReceiver, RoadWetnessReceiver, VehicleWindshieldWeather, WindshieldRainEffect, WindshieldWiperController)
+│   ├── Environment/       # Road/ (EnvironmentSpawner, RoadChunk, RoutePlanQueue, DeliveryFinishLineSpawner, ScrollTexture), Obstacles/ (ObstacleData, ObstacleSpawner, ForkCrashBarrier), Traffic/ (pure: TrafficSimulation, TrafficCar, TrafficVehicleClass, LaneReservationMap, RoadLanes, CarFollowing, LaneChangePlanner, LaneChangeManeuver, ForkTrafficPath, RoadworkPlanner, TurnSignalPattern; Unity: TrafficManager, TrafficSpawner, TrafficVehicle, VehicleSignalLights, TrafficConfig), Weather/ (WeatherManager, WeatherPreset, AtmosphereWeatherReceiver, RoadWetnessReceiver, VehicleWindshieldWeather, WindshieldRainEffect, WindshieldWiperController)
 │   ├── Navigation/        # RouteController, WorldTurnExecutor, TurnTrigger, DashboardNavigationSource
 │   ├── Phone/             # System/ (PhoneSystem, HandController, ReelsManager, PhoneScreenAccessPolicy), Fomo/ (FomoMeter, FomoPostProcessController, PhoneCameraFocusController), OS/ (PhoneOSController, PhoneInputNavigator, IPhoneNavigable, PhoneDisplay, PhoneClockUI, PhonePopupUI, PhoneUIStyle, NotificationManager, AppIconView, AppTopBar), Apps/ (CourierAppUI, OrderCardView, ShiftPanelUI, DailyGoalWidget, DriverProfileWidget, ShopAppUI, ShopItemView)
-│   ├── Player/            # Vehicle/ (VehicleMovement, VehicleInputReader, VehicleCollisionHandler, VehicleHealth), NearMiss/ (NearMissRules, NearMissScoreKeeper, NearMissConfig, NearMissDetector, NearMissTracker), Visuals/ (SteeringWheelVisual, VehicleBodyRoll, VehicleAudio, VehicleVFX, DashboardGauges), Upgrades/ (CosmeticUpgradeInstaller, CosmeticUpgradeView)
+│   ├── Player/            # Vehicle/ (VehicleMovement, VehicleInputReader, HighBeamFlasher, VehicleCollisionHandler, CollisionDamageRules, VehicleHealth, BodyBounds), NearMiss/ (NearMissRules, NearMissScoreKeeper, NearMissConfig, NearMissDetector, NearMissTracker), Visuals/ (SteeringWheelVisual, VehicleBodyRoll, VehicleAudio, VehicleVFX, DashboardGauges), Upgrades/ (CosmeticUpgradeInstaller, CosmeticUpgradeView)
 │   ├── UI/                # HUD/ (GameUIController, DeliveryTimerUI, UIHealthBar, DashboardNavigationUI, NearMissPopupUI), Delivery/ (DeliverySummaryUI, DeliveryFailurePanelUI, DeliveryFailedUI, DeliveryExpiredUI), Menus/ (LoadingScreenManager, PauseMenuUI, TutorialUI), Effects/ (ButtonHoverScale, FloatingUI, PhoneActionButton, PulseOutlineColor, UIMouseParallax, VHSOverlay)
 │   └── _Tests/            # Isolated demo/test scripts
 └── Settings/              # URP assets, post‑process profiles
@@ -104,6 +104,7 @@ Every agent and developer **must** follow these rules when writing or refactorin
      * `PhoneSystem` coordinates state; `FomoMeter` tracks FOMO math; `PhoneCameraFocusController` handles FOV/tilt; `FomoPostProcessController` handles URP `Volume` overrides.
      * `VehicleMovement` handles lateral kinematics and maneuvers; `VehicleInputReader` reads input; `SteeringWheelVisual` and `VehicleBodyRoll` handle visuals.
      * `WeatherManager` interpolates `WeatherStateSnapshot`; `AtmosphereWeatherReceiver`, `RoadWetnessReceiver`, and `VehicleWindshieldWeather` apply visuals to their respective targets.
+     * `TrafficSimulation` (pure C#) makes every driving decision; `TrafficManager` samples the scene and steps it; `TrafficSpawner` pools cars; `TrafficVehicle` applies the pose; `VehicleSignalLights` blinks.
      * `DeliveryProgressTracker` tracks distance/time; `DeliveryRewardCalculator` calculates `DeliveryResult`.
      * `RouteController` handles navigation/GPS/outcomes; `WorldTurnExecutor` runs the physical world pivot coroutine; `RoutePlanQueue` manages the pure C# chunk queue.
 
@@ -117,7 +118,7 @@ Every agent and developer **must** follow these rules when writing or refactorin
    * Never duplicate `MonoBehaviour` logic across similar UI panels or systems — extract a shared base class (e.g., `DeliveryFailurePanelUI` for `DeliveryFailedUI` and `DeliveryExpiredUI`) or a pure C# helper.
 
 4. **Avoid Fragile Scene Lookups & Unused Singletons:**
-   * **Never** use `GameObject.Find("...")` or `GameObject.FindGameObjectsWithTag("...")` for runtime gameplay logic. Prefer `[SerializeField]` Inspector references, `GetComponent<T>()` on the same object, or tracked `List<T>` collections (e.g., `ObstacleSpawner.activeObstacles`, `EnvironmentSpawner.ActiveChunks`).
+   * **Never** use `GameObject.Find("...")` or `GameObject.FindGameObjectsWithTag("...")` for runtime gameplay logic. Prefer `[SerializeField]` Inspector references, `GetComponent<T>()` on the same object, or tracked `List<T>` collections (e.g., `ObstacleSpawner.activeObstacles`, `TrafficManager.ActiveHazards`, `EnvironmentSpawner.ActiveChunks`).
    * Do not create new `static Instance` singletons unless a system genuinely needs global access. Any singleton **must** clear `if (Instance == this) Instance = null;` in `OnDestroy()`.
 
 5. **Decoupled Event-Driven Communication:**

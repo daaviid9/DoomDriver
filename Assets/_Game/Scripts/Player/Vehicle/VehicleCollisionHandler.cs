@@ -9,16 +9,24 @@ using DoomDriver.Progression;
 public class VehicleCollisionHandler : MonoBehaviour
 {
     [Header("Default Damage by Category")]
-    [SerializeField] private int carDamage = 40;
+    [Tooltip("Damage of a full-speed crash into traffic.")]
+    [SerializeField] private int carDamage = 100;
     [SerializeField] private int barricadeDamage = 30;
     [SerializeField] private int edgeDamage = 15;
+
+    [Header("Traffic Damage by Closing Speed")]
+    [Tooltip("Damage of a gentle bump into a car, at or below Low Impact Speed.")]
+    [SerializeField] private int minCarDamage = 25;
+    [SerializeField, Min(0f)] private float lowImpactSpeed = 5f;
+    [Tooltip("Closing speed from which a crash deals the full Car Damage.")]
+    [SerializeField, Min(0f)] private float highImpactSpeed = 15f;
 
     [Header("Speed penalty")]
     [SerializeField] private int smallPenalty = 4;
     [SerializeField] private int highPenalty = 7;
 
     [Header("Side Boundaries")]
-    [Tooltip("When enabled, hitting the left/right road edge or sidewalk applies curb bounce, crash feedback, and edge damage. Disable for forgiving side boundaries.")]
+    [Tooltip("When enabled, hitting the left/right road edge or sidewalk applies curb bounce, crash feedback, and slowdown. Disable for forgiving side boundaries. Clutter lying at the curb always hurts.")]
     [SerializeField] private bool enableSideBoundaryDamage = false;
 
     public bool EnableSideBoundaryDamage => enableSideBoundaryDamage;
@@ -28,7 +36,11 @@ public class VehicleCollisionHandler : MonoBehaviour
         enableSideBoundaryDamage = enabled;
     }
 
+    private const int NoGroup = 0;
+
     private VehicleHealth health;
+    private VehicleMovement movement;
+    private int lastHitGroupId = NoGroup;
 
     /// <summary>
     /// Event fired when a minor obstacle (e.g. cone/curb) is hit.
@@ -49,6 +61,7 @@ public class VehicleCollisionHandler : MonoBehaviour
     private void Awake()
     {
         if (health == null) health = GetComponent<VehicleHealth>();
+        movement = GetComponent<VehicleMovement>();
     }
 
     private void OnTriggerEnter(Collider other)
@@ -56,16 +69,32 @@ public class VehicleCollisionHandler : MonoBehaviour
         if (!other.CompareTag("Obstacle")) return;
 
         ObstacleData data = other.GetComponent<ObstacleData>();
+        // Without ObstacleData it is part of the road edge, not something that was spawned.
+        if (data == null && !enableSideBoundaryDamage) return;
+
         int damage = edgeDamage;
         ObstacleType type = ObstacleType.Edge;
 
         if (data != null)
         {
             type = data.obstacleType;
+
+            // The player cannot steer during a scripted turn, so traffic must not punish it.
+            if (type == ObstacleType.Car && movement != null && movement.IsTurnManeuverActive) return;
+
+            // One roadwork site is one crash, however many cones and barriers fly away.
+            if (type == ObstacleType.Barricade && data.SpawnGroupId != NoGroup && data.SpawnGroupId == lastHitGroupId)
+            {
+                data.Despawn();
+                return;
+            }
+
             switch (type)
             {
                 case ObstacleType.Car:
-                    damage = carDamage;
+                    float ownSpeed = WorldSpeedController.Instance != null ? WorldSpeedController.Instance.CurrentSpeed : 0f;
+                    damage = CollisionDamageRules.ScaleByClosingSpeed(
+                        ownSpeed - data.ForwardSpeed, lowImpactSpeed, highImpactSpeed, minCarDamage, carDamage);
                     break;
                 case ObstacleType.Barricade:
                     damage = barricadeDamage;
@@ -79,12 +108,6 @@ public class VehicleCollisionHandler : MonoBehaviour
             }
         }
 
-        // Ignore side/curb edge collisions when side boundary damage is disabled
-        if (type == ObstacleType.Edge && !enableSideBoundaryDamage)
-        {
-            return;
-        }
-
         // Cone Crusher: non-traffic obstacles shatter harmlessly with zero HP loss and zero slowdown
         bool canCrush = RunProgressionManager.Instance != null
             && RunProgressionManager.Instance.HasPerk(RoguelikePerkType.ConeCrusher)
@@ -92,9 +115,11 @@ public class VehicleCollisionHandler : MonoBehaviour
         if (canCrush)
         {
             OnObstacleShattered?.Invoke(type);
-            Destroy(other.gameObject);
+            Remove(other, data);
             return;
         }
+
+        if (type == ObstacleType.Barricade && data != null) lastHitGroupId = data.SpawnGroupId;
 
         // Resolve damage/shield before applying speed penalty so Bumper Armor prevents slowdown too
         if (health != null)
@@ -102,7 +127,7 @@ public class VehicleCollisionHandler : MonoBehaviour
             VehicleHealth.CollisionDamageOutcome outcome = health.TryApplyCollisionDamage(damage);
             if (outcome == VehicleHealth.CollisionDamageOutcome.AbsorbedByShield)
             {
-                Destroy(other.gameObject);
+                Remove(other, data);
                 return;
             }
         }
@@ -128,7 +153,12 @@ public class VehicleCollisionHandler : MonoBehaviour
         // Fire collision event
         OnObstacleHit?.Invoke(type, damage);
 
-        // Destroy the obstacle GameObject
-        Destroy(other.gameObject);
+        Remove(other, data);
+    }
+
+    private static void Remove(Collider other, ObstacleData data)
+    {
+        if (data != null) data.Despawn();
+        else Destroy(other.gameObject);
     }
 }

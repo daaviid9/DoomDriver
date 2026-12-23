@@ -18,6 +18,7 @@ This folder contains the project documentation for each development sprint, task
 - **DEV 5.2:** **[Delivery Summary & Accounting](./Dev5_2_Delivery_Summary.md)** (Card 5.2)
 - **DEV 5 (Sprint 03):** **[Run HUD (XP Bar, Doomscroll Streak, Overtime & Debt Status) & UX Polish](./Dev5_Run_HUD_and_UX_Polish.md)** (Sprint 03 Card 5.2)
 - **Gameplay / Skill Reward:** **[Near-Miss Rewards (Threat → Dodge → Bonus)](./Near_Miss_Rewards.md)**
+- **Gameplay / Traffic:** **[Moving Traffic, Roadworks & Curb Clutter](./Moving_Traffic.md)**
 - **Polish / Atmosphere:** **[Dynamic Weather Variations (Rain, Fog, Wet Roads & Windshield Wipers)](./Dynamic_Weather_and_Wipers.md)** (Polish Card B)
 
 ---
